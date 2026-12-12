@@ -1,4 +1,6 @@
-export const CURRENT_VERSION = '1.4.6';
+import { Language, tr } from './i18n';
+
+export const CURRENT_VERSION = '1.5.0';
 export const GITHUB_REPO = 'vegych/PushToWeb';
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
@@ -19,21 +21,21 @@ export function getReleaseType(current: string, latest: string): ReleaseType {
   return 'patch';
 }
 
-export function getReleaseTypeBadge(type: ReleaseType, lang: 'ru' | 'en' = 'ru'): { label: string; bgClass: string } {
+export function getReleaseTypeBadge(type: ReleaseType, lang: Language = 'ru'): { label: string; bgClass: string } {
   if (type === 'major') {
     return {
-      label: lang === 'ru' ? '🚀 Мажорное обновление' : '🚀 Major Update',
+      label: tr(lang, '🚀 Мажорное обновление', '🚀 Major Update'),
       bgClass: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
     };
   }
   if (type === 'feature') {
     return {
-      label: lang === 'ru' ? '✨ Крупный релиз (X.1.0)' : '✨ Feature Release (X.1.0)',
+      label: tr(lang, '✨ Крупный релиз (X.1.0)', '✨ Feature Release (X.1.0)'),
       bgClass: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
     };
   }
   return {
-    label: lang === 'ru' ? '🛠️ Патч / Исправление (X.X.1)' : '🛠️ Bugfix Patch (X.X.1)',
+    label: tr(lang, '🛠️ Патч / Исправление (X.X.1)', '🛠️ Bugfix Patch (X.X.1)'),
     bgClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
   };
 }

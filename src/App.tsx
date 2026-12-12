@@ -12,7 +12,7 @@ import { SettingsTab } from './components/SettingsTab';
 import { UpdateModal } from './components/UpdateModal';
 import { AuthGate } from './components/AuthGate';
 import { AppFilterRule, ForwardedMessageLog, ForwardingSettings } from './types';
-import { Language, LanguageMode, Theme, ThemeMode, translations, detectSystemLanguage, detectSystemTheme } from './utils/i18n';
+import { Language, LanguageMode, Theme, ThemeMode, translations, detectSystemLanguage, detectSystemTheme, isLanguageMode, tr, LOCALE_CODES } from './utils/i18n';
 import { 
   loadSettings, 
   saveSettings, 
@@ -57,10 +57,10 @@ export default function App() {
   // Automatic language state with system detection
   const [langMode, setLangMode] = useState<LanguageMode>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('pushtoweb_lang_mode') as LanguageMode | null;
-      if (saved === 'auto' || saved === 'ru' || saved === 'en') return saved;
-      const legacy = localStorage.getItem('pushtoweb_lang') as LanguageMode | null;
-      if (legacy === 'ru' || legacy === 'en') return legacy;
+      const saved = localStorage.getItem('pushtoweb_lang_mode');
+      if (isLanguageMode(saved)) return saved;
+      const legacy = localStorage.getItem('pushtoweb_lang');
+      if (isLanguageMode(legacy)) return legacy;
     }
     return 'auto';
   });
@@ -366,7 +366,7 @@ export default function App() {
       }
     }
     fetch('/api/logs/clear', { method: 'POST' }).catch(() => {});
-    showToast(lang === 'ru' ? 'Журнал сообщений успешно очищен' : 'Forwarding history log cleared', 'success');
+    showToast(tr(lang, 'Журнал сообщений успешно очищен', 'Forwarding history log cleared'), 'success');
   };
 
   const isConfigured = Boolean(settings.telegramBotToken && settings.telegramChatId);
@@ -375,14 +375,14 @@ export default function App() {
   const handleQuickTest = async () => {
     if (!settings.telegramBotToken || !settings.telegramChatId) {
       setActiveTab('telegram');
-      showToast(lang === 'ru' ? 'Укажите токен бота и Chat ID для отправки теста' : 'Enter bot token and Chat ID to send test', 'error');
+      showToast(tr(lang, 'Укажите токен бота и Chat ID для отправки теста', 'Enter bot token and Chat ID to send test'), 'error');
       return;
     }
 
     setIsTesting(true);
     try {
-      const timeStr = new Date().toLocaleTimeString(lang === 'ru' ? 'ru-RU' : 'en-US');
-      const opName = settings.sim1OperatorName || (lang === 'ru' ? 'МТС' : 'Carrier');
+      const timeStr = new Date().toLocaleTimeString(LOCALE_CODES[lang]);
+      const opName = settings.sim1OperatorName || tr(lang, 'МТС', 'Carrier');
       const testMsg = `🔔 <b>PushToWeb · Test Message</b>\n\nTelegram forwarding connection is working properly!\n\n🔑 2FA Code Sample: <code>${Math.floor(1000 + Math.random() * 9000)}</code>\n\n<pre>📶 ${opName}  ·  ⏰ ${timeStr}</pre>`;
 
       const res = await sendTelegramMessage(
@@ -412,7 +412,7 @@ export default function App() {
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-sky-600 focus:text-white focus:text-sm focus:font-semibold"
         >
-          {lang === 'ru' ? 'Перейти к содержимому' : 'Skip to content'}
+          {tr(lang, 'Перейти к содержимому', 'Skip to content')}
         </a>
 
         {/* Toast Notification Container */}
@@ -439,7 +439,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setToast(null)}
-                aria-label={lang === 'ru' ? 'Закрыть уведомление' : 'Dismiss notification'}
+                aria-label={tr(lang, 'Закрыть уведомление', 'Dismiss notification')}
                 className="tap-target -m-2 ml-0 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors shrink-0"
               >
                 <X className="w-4 h-4" aria-hidden="true" />

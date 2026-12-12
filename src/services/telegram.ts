@@ -103,6 +103,32 @@ export async function detectRecentChat(
 }
 
 /**
+ * Reads the user's @username from a known private chat. Works even when a
+ * webhook is configured (unlike getUpdates), as long as the user has
+ * contacted the bot at least once.
+ */
+export async function getChatNickname(
+  token: string,
+  chatId: string,
+  apiEndpoint: string = 'https://api.telegram.org'
+): Promise<string | undefined> {
+  const cleanToken = token.trim();
+  const cleanChatId = chatId.trim();
+  const endpoint = (apiEndpoint || 'https://api.telegram.org').replace(/\/+$/, '');
+  if (!cleanToken || !cleanChatId) return undefined;
+  try {
+    const res = await fetch(`${endpoint}/bot${cleanToken}/getChat?chat_id=${encodeURIComponent(cleanChatId)}`);
+    const data = await res.json();
+    if (data.ok && data.result) {
+      return data.result.username || data.result.user?.username || undefined;
+    }
+  } catch {
+    // Ignore network errors; the caller falls back to the current bot name.
+  }
+  return undefined;
+}
+
+/**
  * Send formatted message to Telegram chat
  */
 export async function sendTelegramMessage(

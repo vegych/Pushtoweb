@@ -14,11 +14,10 @@ import {
   Bot
 } from 'lucide-react';
 import { ForwardingSettings } from '../types';
-import { testBotToken, detectRecentChat, sendTelegramMessage, setBotMetadata, setBotProfilePhoto } from '../services/telegram';
+import { testBotToken, detectRecentChat, getChatNickname, sendTelegramMessage, setBotMetadata, setBotProfilePhoto } from '../services/telegram';
 import { TelegramMessageBubble } from './TelegramMessageBubble';
-import { Language, tr } from '../utils/i18n';
-
-const DEFAULT_BOT_HEADER = '🔔 Пересылка SMS, кодов подтверждения и пуш-уведомлений Android';
+import { Language, tr, LOCALE_CODES } from '../utils/i18n';
+import { getBotProfileCopy, deriveBotName, normalizeTelegramNickname } from '../utils/botProfile';
 
 interface TelegramSettingsTabProps {
   settings: ForwardingSettings;
@@ -51,10 +50,14 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
   const [copiedApiUrl, setCopiedApiUrl] = useState(false);
   const [isSettingUpBot, setIsSettingUpBot] = useState(false);
   const [botSetupSuccess, setBotSetupSuccess] = useState<string | null>(null);
+  const [botAppliedName, setBotAppliedName] = useState<string | null>(null);
+  const [userNickname, setUserNickname] = useState<string | null>(null);
   const [tokenTestStatus, setTokenTestStatus] = useState<{ success: boolean; message: string } | null>(null);
   const [messageTestStatus, setMessageTestStatus] = useState<{ success: boolean; message: string } | null>(null);
   const avatarTimestamp = React.useMemo(() => Date.now(), []);
   const isNativeAndroid = typeof window !== 'undefined' && Boolean(window.AndroidBridge?.isNativeApp?.());
+  const botCopy = getBotProfileCopy(lang);
+  const botNamePreview = botAppliedName || deriveBotName(userNickname) || '<nickname>push';
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -113,10 +116,10 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
       const res = await testBotToken(botToken, apiEndpoint);
       if (res.success && res.bot) {
         setVerifiedBotName(`@${res.bot.username} (${res.bot.first_name})`);
-        setTokenTestStatus({ success: true, message: `Токен верный: @${res.bot.username}` });
-        onShowToast(`Токен верный! Бот: @${res.bot.username}`, 'success');
+        setTokenTestStatus({ success: true, message: `${tr(lang, 'Токен верный', 'Token is valid')}: @${res.bot.username}` });
+        onShowToast(`${tr(lang, 'Токен верный! Бот', 'Token is valid! Bot')}: @${res.bot.username}`, 'success');
       } else {
-        const message = res.error || 'Неверный токен или недоступен API эндпоинт';
+        const message = res.error || tr(lang, 'Неверный токен или недоступен API эндпоинт', 'Invalid token or API endpoint unavailable');
         setTokenTestStatus({ success: false, message });
         onShowToast(message, 'error');
       }
@@ -127,7 +130,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
 
   const handleDetectChatId = async () => {
     if (!botToken.trim()) {
-      onShowToast('Сначала укажите токен бота', 'error');
+      onShowToast(tr(lang, 'Сначала укажите токен бота', 'First enter the bot token'), 'error');
       return;
     }
     setIsDetectingChat(true);
@@ -135,6 +138,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
       const res = await detectRecentChat(botToken, apiEndpoint);
       if (res.success && res.user) {
         setChatId(res.user.chatId);
+        if (res.user.username) setUserNickname(normalizeTelegramNickname(res.user.username) ?? null);
         onUpdateSettings({
           ...settings,
           telegramApiEndpoint: apiEndpoint.trim(),
@@ -142,9 +146,9 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
           telegramChatId: res.user.chatId,
         });
         const name = res.user.firstName || res.user.username || res.user.chatId;
-        onShowToast(`Chat ID успешно определен: ${res.user.chatId} (${name})`, 'success');
+        onShowToast(`${tr(lang, 'Chat ID успешно определён', 'Chat ID detected')}: ${res.user.chatId} (${name})`, 'success');
       } else {
-        onShowToast(res.error || 'Отправьте боту команду /start в Telegram и повторите попытку!', 'error');
+        onShowToast(res.error || tr(lang, 'Отправьте боту команду /start в Telegram и повторите попытку!', 'Send the bot the /start command in Telegram and try again!'), 'error');
       }
     } finally {
       setIsDetectingChat(false);
@@ -165,19 +169,19 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
     setIsSendingTest(true);
     setMessageTestStatus(null);
     try {
-      const opName = settings.sim1OperatorName || 'МТС';
-      const timeStr = new Date().toLocaleTimeString('ru-RU');
-      const testText = `🤖 <b>Тестовое сообщение от SMS Forwarder</b>\n\nAPI чата в Telegram настроен успешно!\n\n🔑 Проверочный код: <code>9842</code>\n\n<pre>📶 ${opName}  ·  ⏰ ${timeStr}</pre>`;
+      const opName = settings.sim1OperatorName || tr(lang, 'МТС', 'Carrier');
+      const timeStr = new Date().toLocaleTimeString(LOCALE_CODES[lang]);
+      const testText = `🤖 <b>${tr(lang, 'Тестовое сообщение от SMS Forwarder', 'Test message from SMS Forwarder')}</b>\n\n${tr(lang, 'API чата в Telegram настроен успешно!', 'Telegram chat API is configured successfully!')}\n\n🔑 ${tr(lang, 'Проверочный код', 'Test code')}: <code>9842</code>\n\n<pre>📶 ${opName}  ·  ⏰ ${timeStr}</pre>`;
       const res = await sendTelegramMessage(botToken, chatId, testText, false, apiEndpoint);
       if (res.success) {
         setMessageTestStatus({ success: true, message: tr(lang, 'Тестовое сообщение доставлено в Telegram', 'Test message delivered to Telegram') });
-        onShowToast('Тестовое сообщение успешно доставлено в Telegram!', 'success');
+        onShowToast(tr(lang, 'Тестовое сообщение успешно доставлено в Telegram!', 'Test message delivered to Telegram successfully!'), 'success');
       } else {
         const errHint = res.error?.includes('chat not found')
-          ? 'Bad Request: chat not found (Обязательно откройте бота в Telegram и нажмите /start!)'
+          ? tr(lang, 'Bad Request: chat not found (Обязательно откройте бота в Telegram и нажмите /start!)', 'Bad Request: chat not found (be sure to open the bot in Telegram and press /start!)')
           : res.error;
-        setMessageTestStatus({ success: false, message: errHint || 'Ошибка отправки' });
-        onShowToast(`Ошибка отправки: ${errHint}`, 'error');
+        setMessageTestStatus({ success: false, message: errHint || tr(lang, 'Ошибка отправки', 'Send error') });
+        onShowToast(`${tr(lang, 'Ошибка отправки', 'Send error')}: ${errHint}`, 'error');
       }
     } finally {
       setIsSendingTest(false);
@@ -188,12 +192,12 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
     const newKey = 'smsf_' + Math.random().toString(36).substring(2, 12);
     setApiKey(newKey);
     onUpdateSettings({ ...settings, gatewayApiKey: newKey });
-    onShowToast('Новый API-ключ шлюза сгенерирован', 'success');
+    onShowToast(tr(lang, 'Новый API-ключ шлюза сгенерирован', 'New gateway API key generated'), 'success');
   };
 
   const handleSetupBotProfile = async () => {
     if (!botToken.trim()) {
-      onShowToast('Сначала укажите токен бота', 'error');
+      onShowToast(tr(lang, 'Сначала укажите токен бота', 'First enter the bot token'), 'error');
       return;
     }
 
@@ -201,8 +205,41 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
     setBotSetupSuccess(null);
 
     try {
-      // 1. Try server endpoint first (sets descriptions + avatar)
-      let serverOk = false;
+      const copy = getBotProfileCopy(lang);
+
+      // The bot name is derived from the user's Telegram nickname:
+      // @vegych -> vegychpush. This runs only on explicit button press.
+      let nickname = userNickname;
+      if (!nickname) {
+        try {
+          const detected = await detectRecentChat(botToken, apiEndpoint);
+          if (detected.success && detected.user?.username) {
+            nickname = normalizeTelegramNickname(detected.user.username) ?? null;
+            if (nickname) setUserNickname(nickname);
+          }
+        } catch {
+          // The bot may use a webhook, so getUpdates can be unavailable.
+        }
+        if (!nickname && chatId.trim()) {
+          try {
+            const chatNickname = await getChatNickname(botToken, chatId, apiEndpoint);
+            nickname = normalizeTelegramNickname(chatNickname) ?? null;
+            if (nickname) setUserNickname(nickname);
+          } catch {
+            // Keep the current bot name if the chat cannot be resolved.
+          }
+        }
+      }
+      const botName = deriveBotName(nickname);
+      setBotAppliedName(botName ?? null);
+
+      const nicknameHint = tr(
+        lang,
+        'Ваш @никнейм не найден, поэтому имя бота оставлено прежним. Откройте бота в Telegram, нажмите START и повторите.',
+        'Your @username was not found, so the bot name was left unchanged. Open the bot in Telegram, press START and retry.'
+      );
+
+      // 1. Try the server endpoint first (name + descriptions + avatar).
       try {
         const res = await fetch('/api/telegram/setup-bot', {
           method: 'POST',
@@ -210,48 +247,57 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
           body: JSON.stringify({
             token: botToken.trim(),
             apiEndpoint: apiEndpoint.trim(),
+            lang,
+            name: botName ?? '',
+            shortDescription: copy.shortDescription,
+            description: copy.description,
           }),
         });
         const data = await res.json();
         if (data && data.success) {
-          serverOk = true;
-          const msg = 'Стандартные описания и аватарка бота успешно применены в Telegram!';
-          setBotSetupSuccess(msg);
+          const msg = tr(lang, 'Профиль бота обновлён в Telegram!', 'Bot profile updated in Telegram!');
+          setBotSetupSuccess(`${msg}${botName ? '' : ` ${nicknameHint}`}`);
           onShowToast(msg, 'success');
+          if (!botName) onShowToast(nicknameHint, 'error');
           return;
         }
-      } catch (err) {
-        // Fallback to client-side direct calls if server is offline or in APK standalone
+      } catch {
+        // Fallback to client-side direct calls if the server is offline or in the standalone APK.
       }
 
-      if (!serverOk) {
-        // 2. Direct client-side calls
-        let metaOk = false;
-        try {
-          const metaRes = await setBotMetadata(botToken, {
-            description: '', // Очистка приветственного описания
-            shortDescription: DEFAULT_BOT_HEADER, // Шапка бота
-          }, apiEndpoint);
-          metaOk = metaRes.success;
-        } catch {}
+      // 2. Direct client-side calls.
+      let metaOk = false;
+      let nameOk = false;
+      try {
+        const metaRes = await setBotMetadata(botToken, {
+          ...(botName ? { name: botName } : {}),
+          description: copy.description,
+          shortDescription: copy.shortDescription,
+        }, apiEndpoint);
+        metaOk = metaRes.success;
+        nameOk = Boolean(metaRes.results.name);
+      } catch {}
 
-        let photoOk = false;
-        try {
-          const photoFetch = await fetch('./bot-avatar.jpg');
-          if (photoFetch.ok) {
-            const blob = await photoFetch.blob();
-            const photoRes = await setBotProfilePhoto(botToken, blob, apiEndpoint);
-            photoOk = photoRes.success;
-          }
-        } catch {}
-
-        if (photoOk || metaOk) {
-          const summary = 'Шапка и аватарка бота успешно применены!';
-          setBotSetupSuccess(summary);
-          onShowToast(summary, 'success');
-        } else {
-          onShowToast('Не удалось обновить профиль бота. Проверьте токен бота.', 'error');
+      let photoOk = false;
+      try {
+        const photoFetch = await fetch('./bot-avatar.jpg');
+        if (photoFetch.ok) {
+          const blob = await photoFetch.blob();
+          const photoRes = await setBotProfilePhoto(botToken, blob, apiEndpoint);
+          photoOk = photoRes.success;
         }
+      } catch {}
+
+      if (photoOk || metaOk) {
+        const msg = tr(lang, 'Профиль бота обновлён в Telegram!', 'Bot profile updated in Telegram!');
+        setBotSetupSuccess(`${msg}${botName && nameOk ? '' : ` ${nicknameHint}`}`);
+        onShowToast(msg, 'success');
+        if (!botName || !nameOk) onShowToast(nicknameHint, 'error');
+      } else {
+        onShowToast(
+          tr(lang, 'Не удалось обновить профиль бота. Проверьте токен бота.', 'Could not update the bot profile. Check the bot token.'),
+          'error'
+        );
       }
     } finally {
       setIsSettingUpBot(false);
@@ -262,7 +308,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
     navigator.clipboard.writeText(webhookUrl);
     setCopiedWebhook(true);
     setTimeout(() => setCopiedWebhook(false), 2000);
-    onShowToast('Webhook URL скопирован в буфер обмена', 'success');
+    onShowToast(tr(lang, 'Webhook URL скопирован в буфер обмена', 'Webhook URL copied to clipboard'), 'success');
   };
 
   const handleCopyApiUrl = () => {
@@ -270,7 +316,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
     navigator.clipboard.writeText(full);
     setCopiedApiUrl(true);
     setTimeout(() => setCopiedApiUrl(false), 2000);
-    onShowToast('URL вызова Chat API скопирован', 'success');
+    onShowToast(tr(lang, 'URL вызова Chat API скопирован', 'Chat API URL copied'), 'success');
   };
 
   return (
@@ -284,7 +330,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2.5">
                 <Globe className="w-5 h-5 text-sky-400" />
-                <h3 className="font-bold text-white text-base">API чата в Telegram</h3>
+                <h3 className="font-bold text-white text-base">{tr(lang, 'API чата в Telegram', 'Telegram chat API')}</h3>
               </div>
               <a
                 href="https://t.me/BotFather"
@@ -298,16 +344,16 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
             </div>
 
             <p className="text-xs text-slate-400 leading-relaxed">
-              Настройте параметры вызова Telegram Bot API для отправки сообщений в нужный чат, группу или канал:
+              {tr(lang, 'Настройте параметры вызова Telegram Bot API для отправки сообщений в нужный чат, группу или канал:', 'Configure the Telegram Bot API to send messages to the desired chat, group or channel:')}
             </p>
 
             {/* Warning banner about /start */}
             <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs space-y-1">
               <div className="font-semibold flex items-center gap-1.5 text-amber-400">
-                <span>⚠️ Важное правило Telegram для ботов:</span>
+                <span>⚠️ {tr(lang, 'Важное правило Telegram для ботов:', 'Important Telegram rule for bots:')}</span>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-300">
-                Чтобы бот мог отправлять вам сообщения, <b>откройте вашего бота в Telegram и обязательно нажмите кнопку <code className="text-amber-400 font-mono bg-slate-950 px-1 py-0.5 rounded">/start</code></b>. Если отправка в канал или группу — добавьте бота в подписчики/админы. Без этого Telegram заблокирует отправку с ошибкой <i>Bad Request: chat not found</i>.
+                {tr(lang, 'Чтобы бот мог отправлять вам сообщения, откройте вашего бота в Telegram и обязательно нажмите кнопку', 'For the bot to send you messages, open your bot in Telegram and be sure to press the button')} <code className="text-amber-400 font-mono bg-slate-950 px-1 py-0.5 rounded">/start</code>. {tr(lang, 'Если отправка в канал или группу — добавьте бота в подписчики/админы. Без этого Telegram заблокирует отправку с ошибкой', 'If forwarding to a channel or group, add the bot as a subscriber/admin. Otherwise Telegram will block sending with the error')} <i>Bad Request: chat not found</i>.
               </p>
             </div>
 
@@ -315,7 +361,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <label className="font-semibold text-slate-300 uppercase tracking-wider text-[11px]">
-                  URL эндпоинта Telegram API
+                  {tr(lang, 'URL эндпоинта Telegram API', 'Telegram API endpoint URL')}
                 </label>
                 <div className="flex items-center gap-2">
                   <button
@@ -323,7 +369,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                     onClick={() => setApiEndpoint('https://api.telegram.org')}
                     className="text-[11px] text-sky-400 hover:underline"
                   >
-                    По умолчанию (api.telegram.org)
+                    {tr(lang, 'По умолчанию (api.telegram.org)', 'Default (api.telegram.org)')}
                   </button>
                 </div>
               </div>
@@ -432,7 +478,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <label className="font-semibold text-slate-300 uppercase tracking-wider text-[11px]">
-                  Токен бота (Bot Token)
+                  {tr(lang, 'Токен бота (Bot Token)', 'Bot Token')}
                 </label>
                 {verifiedBotName && (
                   <span className="text-[11px] text-emerald-400 flex items-center gap-1">
@@ -455,7 +501,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   disabled={isVerifyingToken || !botToken.trim()}
                   className="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  {isVerifyingToken ? 'Проверка...' : 'Проверить токен'}
+                  {isVerifyingToken ? tr(lang, 'Проверка...', 'Checking...') : tr(lang, 'Проверить токен', 'Check token')}
                 </button>
               </div>
               {tokenTestStatus && (
@@ -476,14 +522,14 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
             {/* 3. Chat ID */}
             <div className="space-y-1.5">
               <label className="block font-semibold text-slate-300 uppercase tracking-wider text-[11px]">
-                ID чата получателя (Chat ID / Channel ID)
+                {tr(lang, 'ID чата получателя (Chat ID / Channel ID)', 'Recipient Chat ID / Channel ID')}
               </label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={chatId}
                   onChange={(e) => setChatId(e.target.value)}
-                  placeholder="Например: 123456789 или -100123456789"
+                  placeholder={tr(lang, 'Например: 123456789 или -100123456789', 'For example: 123456789 or -100123456789')}
                   className="flex-1 px-3.5 py-2.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-sky-500 placeholder:text-slate-500"
                 />
                 <button
@@ -491,16 +537,16 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   onClick={handleDetectChatId}
                   disabled={isDetectingChat || !botToken.trim()}
                   className="px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold disabled:opacity-50 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm shadow-sky-600/20"
-                  title="Автоматически найти Chat ID по команде /start в боте"
+                  title={tr(lang, 'Автоматически найти Chat ID по команде /start в боте', 'Find the Chat ID automatically using the /start command in the bot')}
                 >
                   <Search className="w-3.5 h-3.5" />
-                  <span>{isDetectingChat ? 'Поиск...' : 'Автоопределить ID'}</span>
+                  <span>{isDetectingChat ? tr(lang, 'Поиск...', 'Searching...') : tr(lang, 'Автоопределить ID', 'Auto-detect ID')}</span>
                 </button>
               </div>
               {chatId && !isValidChatId && (
                 <p className="text-[11px] text-amber-400 font-medium pt-1 flex items-center gap-1">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Введенный текст не является валидным Chat ID (должен состоять из цифр, например 123456789 или быть юзернеймом канала @channel).</span>
+                  <span>{tr(lang, 'Введённый текст не является валидным Chat ID (должен состоять из цифр, например 123456789, или быть юзернеймом канала @channel).', 'The entered text is not a valid Chat ID (it must contain digits, e.g. 123456789, or be a channel username @channel).')}</span>
                 </p>
               )}
             </div>
@@ -508,7 +554,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
             {/* Chat API preview */}
             <div className="pt-2 space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
-                <span className="font-semibold uppercase tracking-wider">Формат вызова Telegram Chat API:</span>
+                <span className="font-semibold uppercase tracking-wider">{tr(lang, 'Формат вызова Telegram Chat API:', 'Telegram Chat API call format:')}</span>
                 <button
                   type="button"
                   onClick={handleCopyApiUrl}
@@ -516,7 +562,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   className="text-sky-400 hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   {copiedApiUrl ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                  <span>Скопировать URL API</span>
+                  <span>{tr(lang, 'Скопировать URL API', 'Copy API URL')}</span>
                 </button>
               </div>
               <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-400 break-all select-all">
@@ -531,7 +577,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                 onClick={handleSaveApiSettings}
                 className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition-colors cursor-pointer shadow-sm shadow-sky-600/20"
               >
-                Сохранить параметры API чата
+                {tr(lang, 'Сохранить параметры API чата', 'Save chat API settings')}
               </button>
               <button
                 type="button"
@@ -540,7 +586,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                 className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-white disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer border border-slate-700"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{isSendingTest ? 'Отправка...' : 'Отправить тест в чат'}</span>
+                <span>{isSendingTest ? tr(lang, 'Отправка...', 'Sending...') : tr(lang, 'Отправить тест в чат', 'Send test to chat')}</span>
               </button>
             </div>
             {messageTestStatus && (
@@ -558,7 +604,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
             )}
           </div>
 
-          {/* SECTION: АВАТАРКА И ШАПКА БОТА */}
+          {/* SECTION: BOT PROFILE */}
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 shadow-lg shadow-sky-950/5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2.5">
@@ -566,9 +612,11 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   <Bot className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-white text-sm">Оформление бота в Telegram</h3>
+                  <h3 className="font-bold text-white text-sm">
+                    {tr(lang, 'Оформление бота в Telegram', 'Telegram bot appearance')}
+                  </h3>
                   <p className="text-[11px] text-slate-400">
-                    Установка официальной аватарки и шапки бота
+                    {tr(lang, 'Официальная аватарка, имя и описание бота на языке приложения', 'Official avatar, name and description in the app language')}
                   </p>
                 </div>
               </div>
@@ -587,21 +635,37 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                 />
                 <div className="text-xs space-y-0.5">
                   <div className="font-semibold text-slate-200">
-                    Аватарка бота
+                    {tr(lang, 'Аватарка бота', 'Bot avatar')}
                   </div>
                   <p className="text-[11px] text-slate-400">
-                    Фирменный значок PushToWeb
+                    {tr(lang, 'Фирменный значок PushToWeb', 'PushToWeb brand icon')}
                   </p>
                 </div>
               </div>
 
-              {/* 2. Bot Header */}
+              {/* 2. Bot name */}
               <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5 text-xs">
                 <span className="font-semibold text-slate-200">
-                  Шапка бота
+                  {tr(lang, 'Имя бота', 'Bot name')}
                 </span>
                 <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-sky-300 font-medium select-all">
-                  {DEFAULT_BOT_HEADER}
+                  {botNamePreview}
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  {tr(lang, 'Имя формируется из вашего @ника в Telegram: @ник → никpush', 'Bot name is built from your Telegram @username: @nick → nickpush')}
+                </p>
+              </div>
+
+              {/* 3. Bot description */}
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5 text-xs">
+                <span className="font-semibold text-slate-200">
+                  {tr(lang, 'Краткое описание бота', 'Bot short description')}
+                </span>
+                <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-sky-300 font-medium select-all">
+                  {botCopy.shortDescription}
+                </div>
+                <div className="p-2 rounded-lg bg-slate-900/60 border border-slate-800 text-[10px] text-slate-400 leading-relaxed select-all">
+                  {botCopy.description}
                 </div>
               </div>
             </div>
@@ -615,7 +679,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-800">
               <span className="text-[11px] text-slate-400">
-                Применение параметров через Telegram Bot API:
+                {tr(lang, 'Применяется только по нажатию кнопки, через Telegram Bot API:', 'Applied only when you press the button, via Telegram Bot API:')}
               </span>
               <button
                 type="button"
@@ -626,12 +690,12 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                 {isSettingUpBot ? (
                   <>
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Установка в Telegram...</span>
+                    <span>{tr(lang, 'Установка в Telegram...', 'Setting up in Telegram...')}</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Установить по умолчанию</span>
+                    <span>{tr(lang, 'Установить по умолчанию', 'Set defaults')}</span>
                   </>
                 )}
               </button>
@@ -640,9 +704,9 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
 
           {/* Webhook & Gateway API Key */}
           <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-            <h3 className="font-semibold text-white text-base">Шлюз для смартфона (Webhook URL)</h3>
+            <h3 className="font-semibold text-white text-base">{tr(lang, 'Шлюз для смартфона (Webhook URL)', 'Gateway for smartphone (Webhook URL)')}</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Прямой HTTP Webhook адрес для внешних интеграций и передачи уведомлений:
+              {tr(lang, 'Прямой HTTP Webhook адрес для внешних интеграций и передачи уведомлений:', 'Direct HTTP Webhook address for external integrations and notification delivery:')}
             </p>
 
             <div className="space-y-2">
@@ -659,13 +723,13 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   className="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   {copiedWebhook ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedWebhook ? 'Скопировано' : 'Копировать'}</span>
+                  <span>{copiedWebhook ? tr(lang, 'Скопировано', 'Copied') : tr(lang, 'Копировать', 'Copy')}</span>
                 </button>
               </div>
 
               <div className="flex items-center justify-between pt-1 text-xs text-slate-400">
                 <div className="flex items-center gap-2">
-                  <span>API Ключ:</span>
+                  <span>{tr(lang, 'API Ключ:', 'API Key:')}</span>
                   <code className="text-slate-300 font-mono bg-slate-800 px-2 py-0.5 rounded">
                     {apiKey}
                   </code>
@@ -675,7 +739,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   onClick={handleRegenerateApiKey}
                   className="text-slate-400 hover:text-sky-400 transition-colors flex items-center gap-1"
                 >
-                  <RefreshCw className="w-3 h-3" /> Перегенерировать
+                  <RefreshCw className="w-3 h-3" /> {tr(lang, 'Перегенерировать', 'Regenerate')}
                 </button>
               </div>
             </div>
@@ -683,16 +747,16 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
 
           {/* Global Safety Rules */}
           <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-            <h3 className="font-semibold text-white text-base">Фильтры и безопасность</h3>
+            <h3 className="font-semibold text-white text-base">{tr(lang, 'Фильтры и безопасность', 'Filters and security')}</h3>
 
             <div className="space-y-3 text-xs">
               <label className="flex items-center justify-between p-3 rounded-xl bg-slate-800/40 border border-slate-800 cursor-pointer">
                 <div>
                   <div className="font-semibold text-slate-200">
-                    Маскировать номера банковских карт
+                    {tr(lang, 'Маскировать номера банковских карт', 'Mask bank card numbers')}
                   </div>
                   <div className="text-slate-400 text-[11px]">
-                    Заменять 16-значные номера на формат 4276 **** **** 9012
+                    {tr(lang, 'Заменять 16-значные номера на формат 4276 **** **** 9012', 'Replace 16-digit numbers with the format 4276 **** **** 9012')}
                   </div>
                 </div>
                 <input
@@ -713,28 +777,28 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
           <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 sticky top-24">
             <h3 className="font-semibold text-white text-base flex items-center gap-2">
               <Bell className="w-5 h-5 text-sky-400" />
-              <span>Предпросмотр сообщения в Telegram чате</span>
+              <span>{tr(lang, 'Предпросмотр сообщения в Telegram чате', 'Message preview in Telegram chat')}</span>
             </h3>
 
             <p className="text-xs text-slate-400 leading-relaxed">
-              Так уведомления будут приходить в ваш чат через настроенный Bot API:
+              {tr(lang, 'Так уведомления будут приходить в ваш чат через настроенный Bot API:', 'This is how notifications will arrive in your chat via the configured Bot API:')}
             </p>
 
             <div className="pt-2">
               <TelegramMessageBubble
-                appDisplayName="СберБанк"
+                appDisplayName={tr(lang, 'СберБанк', 'Bank')}
                 sender="900"
-                title="Покупка в магазине"
-                text="Карта 4276 **** **** 5678: Покупка 1,450 RUB в MAGNIT. Доступно: 18,240 RUB."
+                title={tr(lang, 'Покупка в магазине', 'Store purchase')}
+                text={tr(lang, 'Карта 4276 **** **** 5678: Покупка 1,450 RUB в MAGNIT. Доступно: 18,240 RUB.', 'Card 4276 **** **** 5678: Purchase of 1,450 RUB at MAGNIT. Available: 18,240 RUB.')}
                 otpCode="8291"
-                operator={settings.showOperator ? settings.sim1OperatorName || 'МТС' : undefined}
+                operator={settings.showOperator ? settings.sim1OperatorName || tr(lang, 'МТС', 'Carrier') : undefined}
                 timestamp={Date.now()}
               />
             </div>
 
             <div className="pt-4 border-t border-slate-800 space-y-2.5 text-xs text-slate-300">
               <span className="font-semibold text-slate-400 block uppercase tracking-wider text-[11px]">
-                Отображение в сообщении:
+                {tr(lang, 'Отображение в сообщении:', 'Message display:')}
               </span>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -745,7 +809,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   }
                   className="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-sky-500 w-4 h-4 cursor-pointer"
                 />
-                <span>Показывать имя оператора связи (📶 {settings.sim1OperatorName || 'МТС'})</span>
+                <span>{tr(lang, 'Показывать имя оператора связи', 'Show carrier name')} (📶 {settings.sim1OperatorName || tr(lang, 'МТС', 'Carrier')})</span>
               </label>
 
               <label className="flex items-center gap-2 cursor-pointer">
@@ -757,7 +821,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   }
                   className="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-sky-500 w-4 h-4 cursor-pointer"
                 />
-                <span>Показывать время (⏰ {new Date().toLocaleTimeString('ru-RU')})</span>
+                <span>{tr(lang, 'Показывать время', 'Show time')} (⏰ {new Date().toLocaleTimeString(LOCALE_CODES[lang])})</span>
               </label>
             </div>
           </div>

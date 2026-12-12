@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Lock, LogIn, LogOut, ShieldCheck } from 'lucide-react';
 import { AuthStatus, getAuthStatus, isNativeApp, login, logout } from '../services/api';
-import { Language } from '../utils/i18n';
+import { Language, tr } from '../utils/i18n';
 
 interface AuthContextValue {
   required: boolean;
@@ -17,10 +17,6 @@ const AuthContext = createContext<AuthContextValue>({
 
 export function useAuth(): AuthContextValue {
   return useContext(AuthContext);
-}
-
-function text(lang: Language, ru: string, en: string): string {
-  return lang === 'ru' ? ru : en;
 }
 
 export const AuthGate: React.FC<{ lang: Language; children: React.ReactNode }> = ({ lang, children }) => {
@@ -63,7 +59,7 @@ export const AuthGate: React.FC<{ lang: Language; children: React.ReactNode }> =
       setPassword('');
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : text(lang, 'Не удалось войти', 'Sign in failed'));
+      setError(err instanceof Error ? err.message : tr(lang, 'Не удалось войти', 'Sign in failed'));
     } finally {
       setSubmitting(false);
     }
@@ -79,7 +75,7 @@ export const AuthGate: React.FC<{ lang: Language; children: React.ReactNode }> =
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400">
         <div className="flex items-center gap-3 text-sm font-medium">
           <span className="w-4 h-4 rounded-full border-2 border-sky-500 border-t-transparent animate-spin" aria-hidden="true" />
-          {text(lang, 'Проверка доступа…', 'Checking access…')}
+          {tr(lang, 'Проверка доступа…', 'Checking access…')}
         </div>
       </div>
     );
@@ -96,7 +92,7 @@ export const AuthGate: React.FC<{ lang: Language; children: React.ReactNode }> =
             <div>
               <h1 className="text-lg font-bold text-slate-900 dark:text-white">PushToWeb</h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {text(lang, 'Панель управления защищена паролем', 'The control panel is password protected')}
+                {tr(lang, 'Панель управления защищена паролем', 'The control panel is password protected')}
               </p>
             </div>
           </div>
@@ -104,7 +100,7 @@ export const AuthGate: React.FC<{ lang: Language; children: React.ReactNode }> =
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label htmlFor="panel-password" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-                {text(lang, 'Пароль панели', 'Panel password')}
+                {tr(lang, 'Пароль панели', 'Panel password')}
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
@@ -120,7 +116,7 @@ export const AuthGate: React.FC<{ lang: Language; children: React.ReactNode }> =
                 />
               </div>
               <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                {text(
+                {tr(
                   lang,
                   'Задаётся переменной окружения PANEL_PASSWORD на сервере.',
                   'Set with the PANEL_PASSWORD environment variable on the server.'
@@ -140,7 +136,7 @@ export const AuthGate: React.FC<{ lang: Language; children: React.ReactNode }> =
               className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
             >
               <LogIn className="w-4 h-4" aria-hidden="true" />
-              {submitting ? text(lang, 'Вход…', 'Signing in…') : text(lang, 'Войти', 'Sign in')}
+              {submitting ? tr(lang, 'Вход…', 'Signing in…') : tr(lang, 'Войти', 'Sign in')}
             </button>
           </form>
         </main>
@@ -160,3 +156,4 @@ export const AuthGate: React.FC<{ lang: Language; children: React.ReactNode }> =
     </AuthContext.Provider>
   );
 };
+

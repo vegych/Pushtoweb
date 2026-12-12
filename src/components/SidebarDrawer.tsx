@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { ActiveTab } from './Header';
 import { ForwardingSettings, AppFilterRule } from '../types';
-import { Language, translations } from '../utils/i18n';
+import { Language, translations, tr } from '../utils/i18n';
 import { getInstalledVersion } from '../utils/version';
 import { buildNavItems } from './navItems';
 
@@ -65,7 +65,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
     navigator.clipboard.writeText(webhookUrl);
     setCopiedUrl(true);
     setTimeout(() => setCopiedUrl(false), 2000);
-    onShowToast(lang === 'ru' ? 'Webhook URL скопирован в буфер' : 'Webhook URL copied to clipboard', 'success');
+    onShowToast(tr(lang, 'Webhook URL скопирован в буфер', 'Webhook URL copied to clipboard'), 'success');
   };
 
   const navItems = buildNavItems({
@@ -109,7 +109,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
                 <span className="text-sky-500">Push</span>ToWeb
               </h2>
               <div className="text-[11px] dark:text-slate-400 text-slate-500">
-                {lang === 'ru' ? 'Панель управления' : 'Control Panel'}
+                {tr(lang, 'Панель управления', 'Control Panel')}
               </div>
             </div>
           </div>
@@ -117,7 +117,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
           <button
             ref={closeButtonRef}
             onClick={onClose}
-            aria-label={lang === 'ru' ? 'Закрыть меню' : 'Close menu'}
+            aria-label={tr(lang, 'Закрыть меню', 'Close menu')}
             className="tap-target p-1.5 rounded-lg dark:text-slate-400 text-slate-500 hover:dark:text-white hover:text-slate-900 dark:hover:bg-slate-800 hover:bg-slate-100 transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -221,7 +221,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
           {/* App Version display under test button */}
           <div className="pt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
             <span className="flex items-center gap-1.5 font-medium">
-              <span>{lang === 'ru' ? 'Версия' : 'Version'}:</span>
+              <span>{tr(lang, 'Версия', 'Version')}:</span>
               <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold">
                 v{getInstalledVersion()}
               </span>
@@ -243,8 +243,8 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
                 <Sparkles className="w-3 h-3" />
                 <span>
                   {hasUpdate
-                    ? (lang === 'ru' ? `Обновить до v${updateVersion}` : `Update to v${updateVersion}`)
-                    : (lang === 'ru' ? 'Проверить' : 'Check')}
+                    ? `${tr(lang, 'Обновить до', 'Update to')} v${updateVersion}`
+                    : tr(lang, 'Проверить', 'Check')}
                 </span>
               </button>
             )}

@@ -1,18 +1,88 @@
-export type LanguageMode = 'auto' | 'ru' | 'en';
-export type Language = 'ru' | 'en';
+import { es } from './locales/es';
+import { de } from './locales/de';
+import { fr } from './locales/fr';
+import { pt } from './locales/pt';
+import { trLocale } from './locales/tr';
+import { zh } from './locales/zh';
+
+export type Language = 'ru' | 'en' | 'es' | 'de' | 'fr' | 'pt' | 'tr' | 'zh';
+export type LanguageMode = 'auto' | Language;
 export type ThemeMode = 'auto' | 'dark' | 'light';
 export type Theme = 'dark' | 'light';
 
+/** Languages selectable in Settings, in menu order. */
+export const SUPPORTED_LANGUAGES: Language[] = ['ru', 'en', 'es', 'de', 'fr', 'pt', 'tr', 'zh'];
+
+/** Native language names shown in the picker. */
+export const LANGUAGE_LABELS: Record<Language, string> = {
+  ru: 'Русский',
+  en: 'English',
+  es: 'Español',
+  de: 'Deutsch',
+  fr: 'Français',
+  pt: 'Português (BR)',
+  tr: 'Türkçe',
+  zh: '中文（简体）',
+};
+
+/** Compact codes shown on the language buttons. */
+export const LANGUAGE_SHORT: Record<Language, string> = {
+  ru: 'RU',
+  en: 'EN',
+  es: 'ES',
+  de: 'DE',
+  fr: 'FR',
+  pt: 'PT',
+  tr: 'TR',
+  zh: '中文',
+};
+
+/** BCP-47 locale used for date/time formatting. */
+export const LOCALE_CODES: Record<Language, string> = {
+  ru: 'ru-RU',
+  en: 'en-US',
+  es: 'es-ES',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  pt: 'pt-BR',
+  tr: 'tr-TR',
+  zh: 'zh-CN',
+};
+
+/**
+ * Translations for languages added after the original RU/EN pair.
+ * Keys are the English source strings, so existing `tr(lang, ru, en)`
+ * call sites keep working without a key-based refactor.
+ */
+const EXTRA_LOCALES: Partial<Record<Language, Record<string, string>>> = {
+  es,
+  de,
+  fr,
+  pt,
+  tr: trLocale,
+  zh,
+};
+
+export function isLanguageMode(value: string | null | undefined): value is LanguageMode {
+  return value === 'auto' || SUPPORTED_LANGUAGES.includes(value as Language);
+}
+
 export function tr(lang: Language, ru: string, en: string): string {
-  return lang === 'ru' ? ru : en;
+  if (lang === 'ru') return ru;
+  if (lang === 'en') return en;
+  return EXTRA_LOCALES[lang]?.[en] ?? en;
 }
 
 export function detectSystemLanguage(): Language {
   if (typeof navigator === 'undefined') return 'ru';
   const lang = (navigator.language || (navigator.languages && navigator.languages[0]) || '').toLowerCase();
-  if (lang.startsWith('ru') || lang.startsWith('be') || lang.startsWith('uk') || lang.startsWith('kk')) {
-    return 'ru';
-  }
+  if (lang.startsWith('ru') || lang.startsWith('be') || lang.startsWith('uk') || lang.startsWith('kk')) return 'ru';
+  if (lang.startsWith('es')) return 'es';
+  if (lang.startsWith('de')) return 'de';
+  if (lang.startsWith('fr')) return 'fr';
+  if (lang.startsWith('pt')) return 'pt';
+  if (lang.startsWith('tr')) return 'tr';
+  if (lang.startsWith('zh')) return 'zh';
   return 'en';
 }
 
@@ -21,7 +91,7 @@ export function detectSystemTheme(): Theme {
   return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
 
-export const translations = {
+export const baseTranslations = {
   ru: {
     // Header & Brand
     appTitle: 'PushToWeb',
@@ -322,4 +392,32 @@ export const translations = {
     importError: 'Error reading backup file',
     resetSuccess: 'Settings reset to default values'
   }
+} as const;
+
+export type TranslationKey = keyof typeof baseTranslations.en;
+export type TranslationDict = Record<TranslationKey, string>;
+
+/**
+ * Builds a full dictionary for a new language from the English base:
+ * every English value is looked up in the locale map, falling back to
+ * English for strings that were intentionally left untranslated.
+ */
+function buildDictionary(locale: Record<string, string>): TranslationDict {
+  const result = {} as Record<string, string>;
+  for (const [key, englishValue] of Object.entries(baseTranslations.en)) {
+    result[key] = locale[englishValue] ?? englishValue;
+  }
+  return result as TranslationDict;
+}
+
+export const translations: Record<Language, TranslationDict> = {
+  ru: baseTranslations.ru as unknown as TranslationDict,
+  en: baseTranslations.en,
+  es: buildDictionary(es),
+  de: buildDictionary(de),
+  fr: buildDictionary(fr),
+  pt: buildDictionary(pt),
+  tr: buildDictionary(trLocale),
+  zh: buildDictionary(zh),
 };
+

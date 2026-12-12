@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { AppFilterRule, ForwardedMessageLog, ForwardingSettings } from '../types';
 import { ActiveTab } from './Header';
-import { translations, Language, tr } from '../utils/i18n';
+import { translations, Language, tr, LOCALE_CODES } from '../utils/i18n';
 import { SwitchTrack } from './ui/Switch';
 
 interface DashboardTabProps {
@@ -766,7 +766,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr(lang, 'Последняя доставка', 'Last delivery')}</div>
             <div className="font-medium text-slate-900 dark:text-white mt-0.5">
               {lastForwarded
-                ? new Date(lastForwarded.timestamp).toLocaleTimeString(lang === 'ru' ? 'ru-RU' : 'en-US', {
+                ? new Date(lastForwarded.timestamp).toLocaleTimeString(LOCALE_CODES[lang], {
                     hour: '2-digit',
                     minute: '2-digit',
                   })
@@ -827,12 +827,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
         <div className="space-y-1.5">
           {recentLogs.map((log) => {
-            const timeStr = new Date(log.timestamp).toLocaleTimeString(lang === 'ru' ? 'ru-RU' : 'en-US', {
+            const timeStr = new Date(log.timestamp).toLocaleTimeString(LOCALE_CODES[lang], {
               hour: '2-digit',
               minute: '2-digit',
               second: '2-digit',
             });
-            const dateStr = new Date(log.timestamp).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-US', {
+            const dateStr = new Date(log.timestamp).toLocaleDateString(LOCALE_CODES[lang], {
               day: '2-digit',
               month: '2-digit',
               year: 'numeric',

@@ -19,7 +19,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { ForwardingSettings, AppFilterRule } from '../types';
-import { Language, LanguageMode, Theme, ThemeMode, translations, tr } from '../utils/i18n';
+import { Language, LanguageMode, Theme, ThemeMode, translations, tr, SUPPORTED_LANGUAGES, LANGUAGE_LABELS, LANGUAGE_SHORT } from '../utils/i18n';
 import { DEFAULT_SETTINGS, PREDEFINED_APPS } from '../data/predefinedApps';
 import { SwitchButton } from './ui/Switch';
 import { ConfirmDialog } from './ui/ConfirmDialog';
@@ -553,11 +553,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="flex items-center justify-between text-xs font-semibold dark:text-white text-slate-900">
               <span>{t.langSetting}</span>
               <span className="text-[11px] dark:text-slate-400 text-slate-500 font-normal">
-                ({langMode === 'auto' ? `${t.langAuto} (${lang.toUpperCase()})` : lang.toUpperCase()})
+                ({langMode === 'auto' ? `${t.langAuto} (${LANGUAGE_SHORT[lang]})` : LANGUAGE_LABELS[lang]})
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl dark:bg-slate-900 bg-slate-200/80 border dark:border-slate-800 border-slate-300 text-xs">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 p-1 rounded-xl dark:bg-slate-900 bg-slate-200/80 border dark:border-slate-800 border-slate-300 text-xs">
               <button
                 type="button"
                 onClick={() => onSetLangMode('auto')}
@@ -571,29 +571,22 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <span>{t.langAuto}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => onSetLangMode('ru')}
-                className={`py-2 px-2 rounded-lg font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  langMode === 'ru'
-                    ? 'dark:bg-slate-800 bg-white dark:text-sky-400 text-sky-600 shadow-sm border dark:border-slate-700 border-slate-300 font-semibold'
-                    : 'dark:text-slate-400 text-slate-600 hover:dark:text-white hover:text-slate-900'
-                }`}
-              >
-                <span>RU</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSetLangMode('en')}
-                className={`py-2 px-2 rounded-lg font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  langMode === 'en'
-                    ? 'dark:bg-slate-800 bg-white dark:text-sky-400 text-sky-600 shadow-sm border dark:border-slate-700 border-slate-300 font-semibold'
-                    : 'dark:text-slate-400 text-slate-600 hover:dark:text-white hover:text-slate-900'
-                }`}
-              >
-                <span>EN</span>
-              </button>
+              {SUPPORTED_LANGUAGES.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => onSetLangMode(code)}
+                  title={LANGUAGE_LABELS[code]}
+                  aria-label={LANGUAGE_LABELS[code]}
+                  className={`py-2 px-2 rounded-lg font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    langMode === code
+                      ? 'dark:bg-slate-800 bg-white dark:text-sky-400 text-sky-600 shadow-sm border dark:border-slate-700 border-slate-300 font-semibold'
+                      : 'dark:text-slate-400 text-slate-600 hover:dark:text-white hover:text-slate-900'
+                  }`}
+                >
+                  <span>{LANGUAGE_SHORT[code]}</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>

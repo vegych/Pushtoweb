@@ -1,7 +1,7 @@
 import React from 'react';
 import { Menu, CheckCircle2, AlertTriangle, Sparkles } from 'lucide-react';
 import { ForwardingSettings } from '../types';
-import { Language, translations } from '../utils/i18n';
+import { Language, translations, tr } from '../utils/i18n';
 
 export type ActiveTab = 'dashboard' | 'filters' | 'telegram' | 'smtp' | 'templates' | 'logs' | 'settings';
 
@@ -75,11 +75,11 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={onOpenUpdateModal}
               className="flex items-center gap-1.5 px-2 py-1.5 sm:px-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 font-semibold text-[11px] sm:text-xs transition-colors shadow-sm shadow-emerald-500/10"
-              title={lang === 'ru' ? `Доступно обновление v${updateVersion || ''}` : `Update v${updateVersion || ''} available`}
-              aria-label={lang === 'ru' ? `Доступно обновление v${updateVersion || ''}` : `Update v${updateVersion || ''} available`}
+              title={`${tr(lang, 'Доступно обновление', 'Update available')} v${updateVersion || ''}`}
+              aria-label={`${tr(lang, 'Доступно обновление', 'Update available')} v${updateVersion || ''}`}
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">{lang === 'ru' ? `Обновление v${updateVersion}` : `Update v${updateVersion}`}</span>
+              <span className="hidden sm:inline">{tr(lang, 'Обновление', 'Update')} v{updateVersion}</span>
             </button>
           )}
 
@@ -96,7 +96,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">{t.notConfigured}</span>
-              <span className="sm:hidden">{lang === 'ru' ? 'Настроить' : 'Set up'}</span>
+              <span className="sm:hidden">{tr(lang, 'Настроить', 'Set up')}</span>
             </button>
           )}
         </div>

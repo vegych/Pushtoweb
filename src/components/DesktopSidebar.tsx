@@ -2,7 +2,7 @@ import React from 'react';
 import { LogOut, MessageSquareText, Send, Sparkles } from 'lucide-react';
 import { ActiveTab } from './Header';
 import { ForwardingSettings, AppFilterRule } from '../types';
-import { Language, translations } from '../utils/i18n';
+import { Language, translations, tr } from '../utils/i18n';
 import { buildNavItems } from './navItems';
 import { getInstalledVersion } from '../utils/version';
 import { useAuth } from './AuthGate';
@@ -58,7 +58,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             <span className="text-sky-500">Push</span>ToWeb
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            {lang === 'ru' ? 'Панель управления' : 'Control Panel'}
+            {tr(lang, 'Панель управления', 'Control Panel')}
           </div>
         </div>
       </div>
@@ -129,7 +129,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
         <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
           <span className="font-medium">
-            {lang === 'ru' ? 'Версия' : 'Version'}:{' '}
+            {tr(lang, 'Версия', 'Version')}:{' '}
             <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold">v{getInstalledVersion()}</span>
           </span>
           {onOpenUpdateModal && (
@@ -144,8 +144,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             >
               <Sparkles className="w-3 h-3" aria-hidden="true" />
               {hasUpdate
-                ? (lang === 'ru' ? `Обновить до v${updateVersion}` : `Update to v${updateVersion}`)
-                : (lang === 'ru' ? 'Проверить' : 'Check')}
+                ? `${tr(lang, 'Обновить до', 'Update to')} v${updateVersion}`
+                : tr(lang, 'Проверить', 'Check')}
             </button>
           )}
         </div>
@@ -157,7 +157,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             className="w-full py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            {lang === 'ru' ? 'Выйти' : 'Sign out'}
+            {tr(lang, 'Выйти', 'Sign out')}
           </button>
         )}
       </div>

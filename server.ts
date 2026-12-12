@@ -10,6 +10,7 @@ import { PREDEFINED_APPS, DEFAULT_SETTINGS } from './src/data/predefinedApps.js'
 import { evaluateMessage } from './src/utils/filterEngine.js';
 import { formatTelegramMessage } from './src/utils/filterEngine.js';
 import { sendTelegramMessage, testBotToken, detectRecentChat, setBotMetadata, setBotProfilePhoto } from './src/services/telegram.js';
+import { getBotProfileCopy } from './src/utils/botProfile.js';
 import { sendSmtpMessage } from './server/smtp.js';
 import { execSync } from 'child_process';
 import { ForwardedMessageLog, ForwardingSettings, AppFilterRule, IncomingMessagePayload } from './src/types/index.js';
@@ -477,28 +478,35 @@ async function startServer() {
 
     const report: {
       avatar?: boolean;
+      name?: boolean;
       description?: boolean;
       shortDescription?: boolean;
       errors: string[];
     } = { errors: [] };
 
-    // 2. Set default descriptions:
-    // User request: No welcome description (clear it), only bot header (short_description) and avatar:
-    // Шапка: 🔔 Пересылка SMS, кодов подтверждения и пуш-уведомлений Android
-    const defaultShortDescription = 'PushToWeb: SMS, 2FA codes and Android push notifications to Telegram';
+    // 2. Localized name + descriptions. The client passes the language
+    // currently selected in the app; the name is derived from the user's
+    // Telegram nickname. Nothing here runs automatically on app launch.
+    const lang = typeof req.body.lang === 'string' ? req.body.lang : 'ru';
+    const copy = getBotProfileCopy(lang as any);
+    const botName = typeof req.body.name === 'string' ? req.body.name.trim().slice(0, 64) : '';
+    const description = typeof req.body.description === 'string' ? req.body.description : copy.description;
+    const shortDescription = typeof req.body.shortDescription === 'string' ? req.body.shortDescription : copy.shortDescription;
 
     try {
       const metaRes = await setBotMetadata(token, {
-        description: '', // Clears welcome screen description
-        shortDescription: defaultShortDescription,
+        ...(botName ? { name: botName } : {}),
+        description,
+        shortDescription,
       }, endpoint);
+      report.name = metaRes.results.name;
       report.description = metaRes.results.description;
       report.shortDescription = metaRes.results.shortDescription;
       if (metaRes.error) {
-        report.errors.push(`Шапка бота: ${metaRes.error}`);
+        report.errors.push(`Профиль бота: ${metaRes.error}`);
       }
     } catch (err: any) {
-      report.errors.push(`Шапка бота: ${err.message}`);
+      report.errors.push(`Профиль бота: ${err.message}`);
     }
 
     // 3. Set profile photo (avatar)
@@ -521,7 +529,7 @@ async function startServer() {
       report.errors.push('Файл аватарки не найден на сервере');
     }
 
-    const overallSuccess = Boolean(report.avatar || report.description || report.shortDescription);
+    const overallSuccess = Boolean(report.avatar || report.name || report.description || report.shortDescription);
     res.json({
       success: overallSuccess,
       report,
