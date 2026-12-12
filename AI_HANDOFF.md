@@ -59,7 +59,7 @@
 │   │   ├── appScanner.ts            # Синхронизация установленных приложений с AndroidBridge.getInstalledApps()
 │   │   ├── filterEngine.ts          # Логика фильтрации, извлечения OTP, маскирования карт и рендера шаблонов (JS)
 │   │   ├── i18n.ts                  # Словарь переводов RU/EN
-│   │   └── version.ts               # CURRENT_VERSION = '1.3.1', проверка обновлений через GitHub Releases API + fallback /api/version
+│   │   └── version.ts               # CURRENT_VERSION = '1.5.0', проверка обновлений через GitHub Releases API + fallback /api/version
 │   └── components/
 │       ├── Header.tsx               # Верхняя панель, кнопка меню, бейдж доступного обновления, статус Telegram
 │       ├── SidebarDrawer.tsx        # Выдвижное боковое меню (вкладки, тест Telegram, отображение версии)
@@ -77,7 +77,7 @@
     ├── AndroidManifest.xml          # Разрешения (RECEIVE_SMS, READ_SMS, BIND_NOTIFICATION_LISTENER_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, REQUEST_INSTALL_PACKAGES, QUERY_ALL_PACKAGES)
     ├── assets/web/                  # Скомпилированный frontend (`dist/*`), упакованный внутрь APK
     └── java/ru/pushtoweb/app/
-        ├── Config.kt                # Константы (APP_WEB_URL, TELEGRAM_*, WEBHOOK_URL, APP_VERSION_NAME = "1.3.1")
+        ├── Config.kt                # Константы (APP_WEB_URL, TELEGRAM_*, WEBHOOK_URL, APP_VERSION_NAME = "1.5.0")
         ├── MainActivity.kt          # WebView + WebViewAssetLoader, загрузка/установка APK, FilePicker бэкапа
         ├── AndroidBridge.kt         # @JavascriptInterface мост между React-UI и Android
         ├── ForwarderForegroundService.kt # Постоянный Foreground Service (уведомление в шторке)
@@ -157,7 +157,7 @@
 3. **Как CI/CD определяет версию при сборке (`.github/workflows/build-apk.yml`):**
    - При ручном запуске (`workflow_dispatch`) берется `inputs.version`.
    - При пуше тега `v*` берется имя тега без `v`.
-   - При обычном пуше в `main`/`master` берется `major.minor` из `android/app/build.gradle.kts` и подставляется `github.run_number` как patch (`major.minor.<run_number>`). Поэтому для точной версии релиза лучше пушить тег `v1.3.1` или запускать `workflow_dispatch`.
+   - Версия берётся из тега `vX.Y.Z` (или вычисляется `${major.minor}.${run_number}` при обычном пуше). `versionCode` считается как `major*10000 + minor*100 + patch + 100`, поэтому релизы и локальные сборки остаются монотонными.
 
 4. **Разница между форматированием в Web-шаблонах и нативном `TelegramSender.kt`:**
    - В интерфейсе (`TemplateEditorTab.tsx`) и в `server.ts` (`filterEngine.ts`) сообщения форматируются по настраиваемым шаблонам (`smsTemplate`, `pushTemplate`, `showOperator`, `showTimestamp`, `maskSensitiveDigits`).
