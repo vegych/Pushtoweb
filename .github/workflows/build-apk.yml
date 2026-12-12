@@ -98,6 +98,10 @@ jobs:
             echo "PUSHTOWEB_KEY_ALIAS=${{ secrets.RELEASE_KEY_ALIAS }}" >> "$GITHUB_ENV"
             echo "PUSHTOWEB_KEY_PASSWORD=${{ secrets.RELEASE_KEY_PASSWORD }}" >> "$GITHUB_ENV"
           else
+            if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+              echo "::error::RELEASE_KEYSTORE_BASE64 is not set for a release tag. Refusing to publish a debug-signed APK."
+              exit 1
+            fi
             echo "::warning::RELEASE_KEYSTORE_BASE64 is not set; the APK will be signed with the debug key and cannot be published as a production update."
           fi
 
