@@ -56,7 +56,7 @@ jobs:
 
           TAG="v$VER"
           IFS='.' read -r VMAJOR VMINOR VPATCH <<< "$VER"
-          VERSION_CODE=$((10#${VMAJOR:-1} * 10000 + 10#${VMINOR:-0} * 100 + 10#${VPATCH:-0}))
+          VERSION_CODE=$((10#${VMAJOR:-1} * 10000 + 10#${VMINOR:-0} * 100 + 10#${VPATCH:-0} + 100))
           echo "APP_VERSION=$VER" >> $GITHUB_ENV
           echo "VERSION_CODE=$VERSION_CODE" >> $GITHUB_ENV
           echo "TAG_NAME=$TAG" >> $GITHUB_ENV

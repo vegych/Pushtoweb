@@ -31,7 +31,9 @@ android {
             val major = parts.getOrNull(0)?.toIntOrNull() ?: 1
             val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
             val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
-            major * 10000 + minor * 100 + patch
+            // The +100 offset keeps versionCode above earlier debug/CI installs
+            // (e.g. 1.4.6 test builds used 10406) while staying monotonic.
+            major * 10000 + minor * 100 + patch + 100
         } catch (e: Exception) {
             10100
         }
