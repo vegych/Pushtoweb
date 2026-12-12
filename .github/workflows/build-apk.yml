@@ -55,11 +55,14 @@ jobs:
           fi
 
           TAG="v$VER"
+          IFS='.' read -r VMAJOR VMINOR VPATCH <<< "$VER"
+          VERSION_CODE=$((10#${VMAJOR:-1} * 10000 + 10#${VMINOR:-0} * 100 + 10#${VPATCH:-0}))
           echo "APP_VERSION=$VER" >> $GITHUB_ENV
+          echo "VERSION_CODE=$VERSION_CODE" >> $GITHUB_ENV
           echo "TAG_NAME=$TAG" >> $GITHUB_ENV
           echo "version=$VER" >> $GITHUB_OUTPUT
           echo "tag=$TAG" >> $GITHUB_OUTPUT
-          echo "Determined release: $TAG (version: $VER, run: ${{ github.run_number }})"
+          echo "Determined release: $TAG (version: $VER, versionCode: $VERSION_CODE, run: ${{ github.run_number }})"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -108,7 +111,7 @@ jobs:
       - name: Build Android APK
         run: |
           cd android
-          ./gradlew assembleRelease -PversionName="${{ env.APP_VERSION }}" -PversionCode="${{ github.run_number }}" --stacktrace
+          ./gradlew assembleRelease -PversionName="${{ env.APP_VERSION }}" -PversionCode="${{ env.VERSION_CODE }}" --stacktrace
 
       - name: Locate and Package APK with SHA256 Checksum
         id: package_apk
