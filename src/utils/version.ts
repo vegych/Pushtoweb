@@ -1,4 +1,4 @@
-export const CURRENT_VERSION = '1.3.0';
+export const CURRENT_VERSION = '1.4.6';
 export const GITHUB_REPO = 'vegych/PushToWeb';
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
@@ -58,8 +58,22 @@ export interface VersionInfo {
   apkDownloadUrl?: string;
   apkFileName?: string;
   apkSize?: number;
+  apkSha256?: string;
   releaseNotes?: string;
   publishedAt?: string;
+}
+
+async function fetchSha256(assetUrl?: string): Promise<string | undefined> {
+  if (!assetUrl) return undefined;
+  try {
+    const response = await fetch(assetUrl, { headers: { Accept: 'text/plain' } });
+    if (!response.ok) return undefined;
+    const text = (await response.text()).trim();
+    const match = text.match(/\b([a-f0-9]{64})\b/i);
+    return match?.[1]?.toLowerCase();
+  } catch {
+    return undefined;
+  }
 }
 
 export async function checkAppUpdate(): Promise<VersionInfo> {
@@ -72,10 +86,17 @@ export async function checkAppUpdate(): Promise<VersionInfo> {
     if (res.ok) {
       const data = await res.json();
       const latestTag = (data.tag_name || data.name || '').replace(/^v/i, '').trim();
-      const apkAsset = data.assets?.find((a: { name?: string; browser_download_url?: string; size?: number }) =>
+      const apkAsset = data.assets?.find((a: { name?: string; browser_download_url?: string; size?: number; digest?: string }) =>
         a.name?.endsWith('.apk')
       );
+      const shaAsset = data.assets?.find((a: { name?: string; browser_download_url?: string }) =>
+        a.name?.endsWith('.sha256')
+      );
       const downloadUrl = apkAsset?.browser_download_url || data.html_url || GITHUB_RELEASES_URL;
+      const digest = (apkAsset as { digest?: string } | undefined)?.digest;
+      const apkSha256 = digest?.startsWith('sha256:')
+        ? digest.slice('sha256:'.length).toLowerCase()
+        : await fetchSha256(shaAsset?.browser_download_url);
 
       const hasUpdate = isVersionNewer(currentVer, latestTag);
 
@@ -87,7 +108,8 @@ export async function checkAppUpdate(): Promise<VersionInfo> {
         apkDownloadUrl: apkAsset?.browser_download_url,
         apkFileName: apkAsset?.name,
         apkSize: apkAsset?.size,
-        releaseNotes: data.body || 'Новые исправления и улучшения производительности.',
+        apkSha256,
+        releaseNotes: data.body || '',
         publishedAt: data.published_at,
       };
     }
@@ -133,3 +155,9 @@ export function isVersionNewer(current: string, latest: string): boolean {
   }
   return false;
 }
+
+
+
+
+
+

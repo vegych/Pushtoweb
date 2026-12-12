@@ -11,10 +11,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class AndroidBridge(private val activity: Activity) {
 
@@ -119,7 +123,8 @@ class AndroidBridge(private val activity: Activity) {
         val prefs = activity.getSharedPreferences("forwarder_service_prefs", Context.MODE_PRIVATE)
         val sms = prefs.getBoolean("key_sms_enabled", true)
         val push = prefs.getBoolean("key_push_enabled", true)
-        ForwarderForegroundService.updateStatus(activity, enabled, sms, push)
+        val showStatusBar = prefs.getBoolean("key_show_status_bar_notification", true)
+        ForwarderForegroundService.updateStatus(activity, enabled, sms, push, false, showStatusBar)
         checkAndRequestPermissionsOnEnable(enabled, sms, push)
     }
 
@@ -128,7 +133,8 @@ class AndroidBridge(private val activity: Activity) {
         val prefs = activity.getSharedPreferences("forwarder_service_prefs", Context.MODE_PRIVATE)
         val running = prefs.getBoolean("key_service_running", false)
         val push = prefs.getBoolean("key_push_enabled", true)
-        ForwarderForegroundService.updateStatus(activity, running, enabled, push)
+        val showStatusBar = prefs.getBoolean("key_show_status_bar_notification", true)
+        ForwarderForegroundService.updateStatus(activity, running, enabled, push, false, showStatusBar)
         checkAndRequestPermissionsOnEnable(running, enabled, push)
     }
 
@@ -137,7 +143,8 @@ class AndroidBridge(private val activity: Activity) {
         val prefs = activity.getSharedPreferences("forwarder_service_prefs", Context.MODE_PRIVATE)
         val running = prefs.getBoolean("key_service_running", false)
         val sms = prefs.getBoolean("key_sms_enabled", true)
-        ForwarderForegroundService.updateStatus(activity, running, sms, enabled)
+        val showStatusBar = prefs.getBoolean("key_show_status_bar_notification", true)
+        ForwarderForegroundService.updateStatus(activity, running, sms, enabled, false, showStatusBar)
         checkAndRequestPermissionsOnEnable(running, sms, enabled)
     }
 
@@ -156,10 +163,33 @@ class AndroidBridge(private val activity: Activity) {
             .putBoolean("key_service_running", serviceRunning)
             .putBoolean("key_sms_enabled", smsEnabled)
             .putBoolean("key_push_enabled", pushEnabled)
+            .putBoolean("key_show_notif_when_stopped", showNotification)
             .apply()
-        ForwarderForegroundService.updateStatus(activity, serviceRunning, smsEnabled, pushEnabled)
+        val showStatusBar = prefs.getBoolean("key_show_status_bar_notification", true)
+        ForwarderForegroundService.updateStatus(activity, serviceRunning, smsEnabled, pushEnabled, showNotification, showStatusBar)
         checkAndRequestPermissionsOnEnable(serviceRunning, smsEnabled, pushEnabled)
     }
+
+    @JavascriptInterface
+    fun syncForwardingSettings(settingsJson: String) {
+        val prefs = activity.getSharedPreferences("pushtoweb_settings", Context.MODE_PRIVATE)
+        prefs.edit().putString("key_settings_json", settingsJson).apply()
+        // Keep the legacy keys in sync so older service code still works.
+        try {
+            val json = org.json.JSONObject(settingsJson)
+            val servicePrefs = activity.getSharedPreferences("forwarder_service_prefs", Context.MODE_PRIVATE)
+            servicePrefs.edit()
+                .putBoolean("key_show_notif_when_stopped", json.optBoolean("showNotificationWhenStopped", false))
+                .putBoolean("key_show_status_bar_notification", json.optBoolean("showStatusBarNotification", true))
+                .putBoolean("key_attach_push_photos", json.optBoolean("attachPushPhotos", true))
+                .apply()
+        } catch (e: Exception) {
+            Log.e("PushToWeb", "Failed to sync forwarding settings", e)
+        }
+    }
+
+    @JavascriptInterface
+    fun getQueueSize(): Int = DeliveryQueue.pendingCount(activity)
 
     @JavascriptInterface
     fun saveTelegramConfig(token: String, chatId: String, endpoint: String, webhook: String) {
@@ -195,13 +225,72 @@ class AndroidBridge(private val activity: Activity) {
 
     @JavascriptInterface
     fun sendTestTelegram() {
-        TelegramSender.forwardPayload(
-            type = "notification",
-            sender = "PushToWeb Android App",
-            text = "Связь с нативным приложением PushToWeb работает отлично!",
-            appName = "PushToWeb"
-        )
-        Toast.makeText(activity, "Тестовое сообщение отправлено в Telegram", Toast.LENGTH_SHORT).show()
+        CoroutineScope(Dispatchers.IO).launch {
+            val result = TelegramSender.sendImmediate(
+                activity,
+                "Связь с нативным приложением PushToWeb работает отлично!"
+            )
+            val message = if (result.success) "Тестовое сообщение отправлено в Telegram" else "Ошибка: ${result.error}"
+            activity.runOnUiThread {
+                Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+                (activity as? MainActivity)?.notifyTelegramMessageResult(result.success, message)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun testTelegramToken() {
+        CoroutineScope(Dispatchers.IO).launch {
+            val result = TelegramSender.testToken(SettingsStore.load(activity))
+            val message = if (result.success) "Токен бота верный" else "Ошибка токена: ${result.error}"
+            activity.runOnUiThread {
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+                (activity as? MainActivity)?.notifyTelegramTokenResult(result.success, message)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun sendTestSmtp() {
+        CoroutineScope(Dispatchers.IO).launch {
+            val config = SettingsStore.load(activity)
+            val result = SmtpSender.send(
+                config,
+                "${config.smtpSubjectPrefix.ifBlank { "PushToWeb" }} · SMTP test",
+                "<b>PushToWeb SMTP test</b><br>Соединение с SMTP-сервером работает."
+            )
+            val message = if (result.success) "Тестовое письмо отправлено" else "Ошибка SMTP: ${result.error}"
+            activity.runOnUiThread {
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+                (activity as? MainActivity)?.notifySmtpTestResult(result.success, message)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun resendLog(logJson: String, channel: String) {
+        try {
+            val log = org.json.JSONObject(logJson)
+            val id = log.optString("id", "")
+            TelegramSender.enqueuePayload(
+                context = activity,
+                type = log.optString("type", "notification"),
+                sender = log.optString("sender", ""),
+                text = log.optString("text", ""),
+                appName = log.optString("appName", ""),
+                packageName = log.optString("packageName", ""),
+                title = log.optString("title", ""),
+                operator = log.optString("operator", ""),
+                simSlot = if (log.has("simSlot")) log.optInt("simSlot") else null,
+                otpCode = log.optString("otpCode", "").ifBlank { null },
+                matchedRuleId = log.optString("matchedRuleId", "").ifBlank { null },
+                deliveryMode = if (channel == "smtp") "smtp" else "telegram",
+                existingLogId = id.ifBlank { null }
+            )
+            Toast.makeText(activity, "Повторная отправка поставлена в очередь", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(activity, "Ошибка повторной отправки: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun isNotificationAllowedForPackage(app: ApplicationInfo): Boolean {
@@ -362,10 +451,10 @@ class AndroidBridge(private val activity: Activity) {
     }
 
     @JavascriptInterface
-    fun downloadAndInstallApk(apkUrl: String, fileName: String? = null) {
+    fun downloadAndInstallApk(apkUrl: String, fileName: String? = null, sha256: String? = null) {
         val mainActivity = activity as? MainActivity
         if (mainActivity != null) {
-            mainActivity.downloadAndInstallApk(apkUrl, fileName)
+            mainActivity.downloadAndInstallApk(apkUrl, fileName, sha256)
         } else {
             openExternalUrl(apkUrl)
         }

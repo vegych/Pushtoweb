@@ -36,11 +36,13 @@ import {
 import { ForwardingSettings } from '../types';
 import { DEFAULT_SETTINGS } from '../data/predefinedApps';
 import { formatTelegramMessage } from '../utils/filterEngine';
+import { Language, tr } from '../utils/i18n';
 
 interface TemplateEditorTabProps {
   settings: ForwardingSettings;
   onUpdateSettings: (newSettings: ForwardingSettings) => void;
   onShowToast: (msg: string, type?: 'success' | 'error') => void;
+  lang: Language;
 }
 
 interface TagDefinition {
@@ -168,6 +170,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
   settings,
   onUpdateSettings,
   onShowToast,
+  lang,
 }) => {
   // Mode: 'visual' (Конструктор переключателей) or 'manual' (Текстовый шаблон)
   const [editorMode, setEditorMode] = useState<'visual' | 'manual'>('visual');

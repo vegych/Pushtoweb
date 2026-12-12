@@ -2,12 +2,15 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Header, ActiveTab } from './components/Header';
 import { DashboardTab } from './components/DashboardTab';
 import { SidebarDrawer } from './components/SidebarDrawer';
+import { DesktopSidebar } from './components/DesktopSidebar';
 import { AppFiltersTab } from './components/AppFiltersTab';
 import { TelegramSettingsTab } from './components/TelegramSettingsTab';
+import { SmtpSettingsTab } from './components/SmtpSettingsTab';
 import { TemplateEditorTab } from './components/TemplateEditorTab';
 import { LogsTab } from './components/LogsTab';
 import { SettingsTab } from './components/SettingsTab';
 import { UpdateModal } from './components/UpdateModal';
+import { AuthGate } from './components/AuthGate';
 import { AppFilterRule, ForwardedMessageLog, ForwardingSettings } from './types';
 import { Language, LanguageMode, Theme, ThemeMode, translations, detectSystemLanguage, detectSystemTheme } from './utils/i18n';
 import { 
@@ -23,8 +26,16 @@ import { sendTelegramMessage } from './services/telegram';
 import { checkAppUpdate, VersionInfo } from './utils/version';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 
+const TABS: ActiveTab[] = ['dashboard', 'filters', 'telegram', 'smtp', 'templates', 'logs', 'settings'];
+
+function tabFromHash(): ActiveTab {
+  if (typeof window === 'undefined') return 'dashboard';
+  const value = window.location.hash.replace(/^#\/?/, '').trim();
+  return TABS.includes(value as ActiveTab) ? (value as ActiveTab) : 'dashboard';
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(tabFromHash);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [settings, setSettings] = useState<ForwardingSettings>(loadSettings);
   const [rules, setRules] = useState<AppFilterRule[]>(loadRules);
@@ -120,16 +131,59 @@ export default function App() {
     }
   }, [themeMode]);
 
+  // URL hash routing keeps browser back/forward and deep links working.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.location.hash) {
+      window.history.replaceState(null, '', '#/dashboard');
+    }
+    const handleHashChange = () => setActiveTab(tabFromHash());
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const handleTabChange = useCallback((tab: ActiveTab) => {
+    setActiveTab(tab);
+    if (typeof window !== 'undefined' && window.location.hash !== `#/${tab}`) {
+      window.history.pushState(null, '', `#/${tab}`);
+    }
+  }, []);
+
+  // Keep the document language, title and theme-color in sync with the UI.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.lang = lang;
+    document.documentElement.dir = 'ltr';
+    const tabTitle = translations[lang][
+      activeTab === 'dashboard'
+        ? 'tabDashboard'
+        : activeTab === 'filters'
+        ? 'tabFilters'
+        : activeTab === 'telegram'
+        ? 'tabTelegram'
+        : activeTab === 'smtp'
+        ? 'tabSmtp'
+        : activeTab === 'templates'
+        ? 'tabTemplates'
+        : activeTab === 'logs'
+        ? 'tabLogs'
+        : 'tabSettings'
+    ];
+    document.title = `PushToWeb — ${tabTitle}`;
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    themeColor?.setAttribute('content', effectiveTheme === 'dark' ? '#0284c7' : '#0ea5e9');
+  }, [lang, activeTab, effectiveTheme]);
+
   const t = translations[lang];
 
   const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type, id: Date.now() });
   }, []);
 
-  // Auto-dismiss toast
+  // Auto-dismiss toast. Errors stay longer so they can be read.
   useEffect(() => {
     if (toast) {
-      const timer = setTimeout(() => setToast(null), 3500);
+      const timer = setTimeout(() => setToast(null), toast.type === 'error' ? 7000 : 3500);
       return () => clearTimeout(timer);
     }
   }, [toast]);
@@ -170,6 +224,14 @@ export default function App() {
     if (typeof window !== 'undefined' && window.AndroidBridge?.syncAppRules) {
       try {
         window.AndroidBridge.syncAppRules(JSON.stringify(rules));
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    if (typeof window !== 'undefined' && window.AndroidBridge?.syncForwardingSettings) {
+      try {
+        window.AndroidBridge.syncForwardingSettings(JSON.stringify(settings));
       } catch (e) {
         // ignore
       }
@@ -245,6 +307,15 @@ export default function App() {
           newSettings.telegramApiEndpoint || '',
           newSettings.customWebhookUrl || ''
         );
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    // Keep the native formatter/filter engine in sync with every UI change.
+    if (typeof window !== 'undefined' && window.AndroidBridge?.syncForwardingSettings) {
+      try {
+        window.AndroidBridge.syncForwardingSettings(JSON.stringify(newSettings));
       } catch (e) {
         // ignore
       }
@@ -335,140 +406,186 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col dark:bg-slate-950 bg-slate-50 dark:text-slate-100 text-slate-900 font-sans selection:bg-sky-500/20 selection:text-sky-400 transition-colors duration-200">
-      {/* Toast Notification Container */}
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-50 animate-in fade-in slide-in-from-bottom-4 duration-200">
+    <AuthGate lang={lang}>
+      <div className="min-h-screen flex flex-col lg:flex-row dark:bg-slate-950 bg-slate-50 dark:text-slate-100 text-slate-900 font-sans selection:bg-sky-500/20 selection:text-sky-400 transition-colors duration-200">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-sky-600 focus:text-white focus:text-sm focus:font-semibold"
+        >
+          {lang === 'ru' ? 'Перейти к содержимому' : 'Skip to content'}
+        </a>
+
+        {/* Toast Notification Container */}
+        {toast && (
           <div
-            className={`flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium ${
-              toast.type === 'success'
-                ? 'dark:bg-slate-900 bg-white border-emerald-500/50 text-emerald-600 dark:text-emerald-300 shadow-emerald-500/10'
-                : 'dark:bg-slate-900 bg-white border-rose-500/50 text-rose-600 dark:text-rose-300 shadow-rose-500/10'
-            }`}
+            className="fixed bottom-6 right-4 sm:right-6 z-[70] max-w-[calc(100vw-2rem)]"
+            role={toast.type === 'error' ? 'alert' : 'status'}
+            aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
+            aria-atomic="true"
           >
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-            )}
-            <span className="truncate max-w-sm">{toast.message}</span>
-            <button
-              onClick={() => setToast(null)}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors ml-1 p-0.5 cursor-pointer"
+            <div
+              className={`flex items-start gap-3 px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium ${
+                toast.type === 'success'
+                  ? 'dark:bg-slate-900 bg-white border-emerald-500/50 text-emerald-700 dark:text-emerald-300 shadow-emerald-500/10'
+                  : 'dark:bg-slate-900 bg-white border-rose-500/50 text-rose-700 dark:text-rose-300 shadow-rose-500/10'
+              }`}
             >
-              <X className="w-3.5 h-3.5" />
-            </button>
+              {toast.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" aria-hidden="true" />
+              )}
+              <span className="break-words max-w-sm">{toast.message}</span>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label={lang === 'ru' ? 'Закрыть уведомление' : 'Dismiss notification'}
+                className="tap-target -m-2 ml-0 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
+        )}
+
+        {/* Desktop navigation */}
+        <DesktopSidebar
+          activeTab={activeTab}
+          onSelectTab={handleTabChange}
+          settings={settings}
+          rules={rules}
+          logsCount={logs.length}
+          onQuickTest={handleQuickTest}
+          isTesting={isTesting}
+          lang={lang}
+          onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+          hasUpdate={Boolean(updateInfo?.hasUpdate)}
+          updateVersion={updateInfo?.latestVersion}
+        />
+
+        {/* Mobile slide-out menu */}
+        <SidebarDrawer
+          isOpen={isMenuOpen}
+          onClose={() => setIsMenuOpen(false)}
+          activeTab={activeTab}
+          onSelectTab={handleTabChange}
+          settings={settings}
+          rules={rules}
+          logsCount={logs.length}
+          onQuickTest={handleQuickTest}
+          isTesting={isTesting}
+          onShowToast={showToast}
+          lang={lang}
+          onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+          hasUpdate={Boolean(updateInfo?.hasUpdate)}
+          updateVersion={updateInfo?.latestVersion}
+        />
+
+        <div className="flex-1 min-w-0 flex flex-col">
+          {/* Top Header with Hamburger menu button & Status indicator */}
+          <Header
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            onOpenMenu={() => setIsMenuOpen(true)}
+            isConfigured={isConfigured}
+            settings={settings}
+            lang={lang}
+            onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+            hasUpdate={Boolean(updateInfo?.hasUpdate)}
+            updateVersion={updateInfo?.latestVersion}
+          />
+
+          {/* Main Content Body */}
+          <main id="main-content" tabIndex={-1} className="flex-1 pb-6 focus:outline-none">
+            {activeTab === 'dashboard' && (
+              <DashboardTab
+                settings={settings}
+                rules={rules}
+                logs={logs}
+                onNavigate={handleTabChange}
+                onUpdateSettings={handleUpdateSettings}
+                onShowToast={showToast}
+                onQuickTest={handleQuickTest}
+                isTesting={isTesting}
+                lang={lang}
+              />
+            )}
+
+            {activeTab === 'filters' && (
+              <AppFiltersTab
+                rules={rules}
+                settings={settings}
+                onUpdateRules={handleUpdateRules}
+                onUpdateSettings={handleUpdateSettings}
+                onShowToast={showToast}
+                lang={lang}
+              />
+            )}
+
+            {activeTab === 'telegram' && (
+              <TelegramSettingsTab
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onShowToast={showToast}
+                lang={lang}
+              />
+            )}
+
+            {activeTab === 'smtp' && (
+              <SmtpSettingsTab
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onShowToast={showToast}
+                lang={lang}
+              />
+            )}
+
+            {activeTab === 'templates' && (
+              <TemplateEditorTab
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onShowToast={showToast}
+                lang={lang}
+              />
+            )}
+
+            {activeTab === 'logs' && (
+              <LogsTab
+                logs={logs}
+                settings={settings}
+                onClearLogs={handleClearLogs}
+                onRefreshLogs={handleRefreshLogs}
+                onShowToast={showToast}
+                lang={lang}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsTab
+                settings={settings}
+                rules={rules}
+                onUpdateSettings={handleUpdateSettings}
+                onUpdateRules={handleUpdateRules}
+                onShowToast={showToast}
+                lang={lang}
+                langMode={langMode}
+                onSetLangMode={setLangMode}
+                theme={effectiveTheme}
+                themeMode={themeMode}
+                onSetThemeMode={setThemeMode}
+              />
+            )}
+          </main>
         </div>
-      )}
 
-      {/* Left Slide-out Sidebar Drawer Menu */}
-      <SidebarDrawer
-        isOpen={isMenuOpen}
-        onClose={() => setIsMenuOpen(false)}
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        settings={settings}
-        rules={rules}
-        logsCount={logs.length}
-        onQuickTest={handleQuickTest}
-        isTesting={isTesting}
-        onShowToast={showToast}
-        lang={lang}
-        onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
-        hasUpdate={Boolean(updateInfo?.hasUpdate)}
-        updateVersion={updateInfo?.latestVersion}
-      />
-
-      {/* Top Header with Hamburger menu button & Status indicator */}
-      <Header
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        onOpenMenu={() => setIsMenuOpen(true)}
-        isConfigured={isConfigured}
-        settings={settings}
-        lang={lang}
-        onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
-        hasUpdate={Boolean(updateInfo?.hasUpdate)}
-        updateVersion={updateInfo?.latestVersion}
-      />
-
-      {/* Main Content Body */}
-      <main className="flex-1 pb-6">
-        {activeTab === 'dashboard' && (
-          <DashboardTab
-            settings={settings}
-            rules={rules}
-            logs={logs}
-            onNavigate={setActiveTab}
-            onUpdateSettings={handleUpdateSettings}
-            onShowToast={showToast}
-            onQuickTest={handleQuickTest}
-            isTesting={isTesting}
-            lang={lang}
-          />
-        )}
-
-        {activeTab === 'filters' && (
-          <AppFiltersTab
-            rules={rules}
-            settings={settings}
-            onUpdateRules={handleUpdateRules}
-            onUpdateSettings={handleUpdateSettings}
-            onShowToast={showToast}
-          />
-        )}
-
-        {activeTab === 'telegram' && (
-          <TelegramSettingsTab
-            settings={settings}
-            onUpdateSettings={handleUpdateSettings}
-            onShowToast={showToast}
-          />
-        )}
-
-        {activeTab === 'templates' && (
-          <TemplateEditorTab
-            settings={settings}
-            onUpdateSettings={handleUpdateSettings}
-            onShowToast={showToast}
-          />
-        )}
-
-        {activeTab === 'logs' && (
-          <LogsTab
-            logs={logs}
-            settings={settings}
-            onClearLogs={handleClearLogs}
-            onRefreshLogs={handleRefreshLogs}
-            onShowToast={showToast}
-          />
-        )}
-
-        {activeTab === 'settings' && (
-          <SettingsTab
-            settings={settings}
-            rules={rules}
-            onUpdateSettings={handleUpdateSettings}
-            onUpdateRules={handleUpdateRules}
-            onShowToast={showToast}
-            lang={lang}
-            langMode={langMode}
-            onSetLangMode={setLangMode}
-            theme={effectiveTheme}
-            themeMode={themeMode}
-            onSetThemeMode={setThemeMode}
-          />
-        )}
-      </main>
-
-      {/* App Update Checker Modal */}
-      <UpdateModal
-        isOpen={isUpdateModalOpen}
-        onClose={() => setIsUpdateModalOpen(false)}
-        lang={lang}
-        onShowToast={showToast}
-      />
-    </div>
+        {/* App Update Checker Modal */}
+        <UpdateModal
+          isOpen={isUpdateModalOpen}
+          onClose={() => setIsUpdateModalOpen(false)}
+          lang={lang}
+          onShowToast={showToast}
+        />
+      </div>
+    </AuthGate>
   );
 }

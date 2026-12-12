@@ -2,11 +2,15 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { PREDEFINED_APPS, DEFAULT_SETTINGS } from './src/data/predefinedApps.js';
 import { evaluateMessage } from './src/utils/filterEngine.js';
+import { formatTelegramMessage } from './src/utils/filterEngine.js';
 import { sendTelegramMessage, testBotToken, detectRecentChat, setBotMetadata, setBotProfilePhoto } from './src/services/telegram.js';
+import { sendSmtpMessage } from './server/smtp.js';
 import { execSync } from 'child_process';
 import { ForwardedMessageLog, ForwardingSettings, AppFilterRule, IncomingMessagePayload } from './src/types/index.js';
 
@@ -15,30 +19,246 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// In-memory runtime state (can sync with client)
-let serverSettings: ForwardingSettings = { ...DEFAULT_SETTINGS };
-let serverRules: AppFilterRule[] = [...PREDEFINED_APPS];
-let serverLogs: ForwardedMessageLog[] = [];
+const APP_VERSION: string = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf-8')).version || '1.3.1';
+  } catch {
+    return '1.3.1';
+  }
+})();
+
+const HOST = process.env.HOST || '127.0.0.1';
+const PORT = Number(process.env.PORT) || 3000;
+const PANEL_PASSWORD = (process.env.PANEL_PASSWORD || '').trim();
+const AUTH_COOKIE = 'pushtoweb_session';
+const SESSION_TTL_MS = 1000 * 60 * 60 * 12;
+const STATE_DIR = path.join(__dirname, 'data');
+const STATE_FILE = path.join(STATE_DIR, 'state.json');
+const sessions = new Map<string, number>();
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+const forwardAttempts = new Map<string, { count: number; resetAt: number }>();
+
+interface PersistedState {
+  settings?: ForwardingSettings;
+  rules?: AppFilterRule[];
+  logs?: ForwardedMessageLog[];
+}
+
+function loadState(): PersistedState {
+  try {
+    if (!fs.existsSync(STATE_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (error) {
+    console.error('Failed to read persisted state:', error);
+    return {};
+  }
+}
+
+function persistState(): void {
+  try {
+    fs.mkdirSync(STATE_DIR, { recursive: true });
+    const payload: PersistedState = {
+      settings: serverSettings,
+      rules: serverRules,
+      logs: serverLogs.slice(0, 200),
+    };
+    const tmp = `${STATE_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(tmp, STATE_FILE);
+  } catch (error) {
+    console.error('Failed to persist state:', error);
+  }
+}
+
+const persisted = loadState();
+
+function createGatewayKey(): string {
+  return `smsf_${crypto.randomBytes(18).toString('base64url')}`;
+}
+
+let serverSettings: ForwardingSettings = {
+  ...DEFAULT_SETTINGS,
+  ...(persisted.settings || {}),
+  gatewayApiKey: persisted.settings?.gatewayApiKey || createGatewayKey(),
+};
+let serverRules: AppFilterRule[] = Array.isArray(persisted.rules) ? persisted.rules : [...PREDEFINED_APPS];
+let serverLogs: ForwardedMessageLog[] = Array.isArray(persisted.logs) ? persisted.logs.slice(0, 200) : [];
 const recentHashes = new Map<string, number>();
+
+function isLoopback(req: express.Request): boolean {
+  const address = req.socket.remoteAddress || '';
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
+
+function parseCookies(req: express.Request): Record<string, string> {
+  const header = req.headers.cookie || '';
+  const result: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index === -1) continue;
+    const key = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    if (key) result[key] = decodeURIComponent(value);
+  }
+  return result;
+}
+
+function hasValidSession(req: express.Request): boolean {
+  const token = parseCookies(req)[AUTH_COOKIE];
+  if (!token) return false;
+  const expiresAt = sessions.get(token);
+  if (!expiresAt || expiresAt < Date.now()) {
+    sessions.delete(token);
+    return false;
+  }
+  return true;
+}
+
+function isAuthenticated(req: express.Request): boolean {
+  if (!PANEL_PASSWORD) return isLoopback(req);
+  return hasValidSession(req);
+}
+
+function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction): void {
+  if (!isAuthenticated(req)) {
+    res.status(401).json({
+      success: false,
+      error: 'Требуется авторизация в панели. Set PANEL_PASSWORD and sign in.',
+      authRequired: true,
+    });
+    return;
+  }
+
+  // SameSite=Strict already blocks most CSRF; also reject cross-site mutating requests.
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        const originHost = new URL(origin).host;
+        if (originHost !== req.headers.host) {
+          res.status(403).json({ success: false, error: 'Cross-origin request rejected' });
+          return;
+        }
+      } catch {
+        res.status(403).json({ success: false, error: 'Invalid Origin header' });
+        return;
+      }
+    }
+  }
+
+  next();
+}
+
+function consumeRateLimit(
+  store: Map<string, { count: number; resetAt: number }>,
+  key: string,
+  limit: number,
+  windowMs: number
+): boolean {
+  const now = Date.now();
+  const entry = store.get(key);
+  if (!entry || entry.resetAt <= now) {
+    store.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= limit;
+}
+
+function sanitizeSettingsPatch(input: unknown): Partial<ForwardingSettings> {
+  if (!input || typeof input !== 'object') return {};
+  const allowed = new Set(Object.keys(DEFAULT_SETTINGS));
+  const patch: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (allowed.has(key)) patch[key] = value;
+  }
+  return patch as Partial<ForwardingSettings>;
+}
 
 async function startServer() {
   const app = express();
-  const PORT = Number(process.env.PORT) || 3000;
+  app.disable('x-powered-by');
 
   // JSON and URL-encoded body parser with generous limit for custom avatar uploads
   app.use(express.json({ limit: '15mb' }));
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
-  // CORS for external device webhooks
+  // Security headers. CSP is only enabled for the production build because
+  // Vite's dev middleware needs inline/eval helpers.
   app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-API-Key');
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    if (req.method === 'OPTIONS') {
-      res.sendStatus(200);
-      return;
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://api.telegram.org; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      );
     }
     next();
+  });
+
+  // --- Auth (public) ---
+  app.get('/api/auth/status', (req, res) => {
+    res.json({
+      required: Boolean(PANEL_PASSWORD),
+      authenticated: isAuthenticated(req),
+      localhost: isLoopback(req),
+    });
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const ip = req.socket.remoteAddress || 'unknown';
+    if (!consumeRateLimit(loginAttempts, ip, 10, 15 * 60 * 1000)) {
+      res.status(429).json({ success: false, error: 'Слишком много попыток входа. Повторите позже.' });
+      return;
+    }
+    if (!PANEL_PASSWORD) {
+      res.status(400).json({ success: false, error: 'PANEL_PASSWORD не задан на сервере' });
+      return;
+    }
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const a = Buffer.from(password);
+    const b = Buffer.from(PANEL_PASSWORD);
+    const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
+    if (!ok) {
+      res.status(401).json({ success: false, error: 'Неверный пароль' });
+      return;
+    }
+    const token = crypto.randomBytes(32).toString('base64url');
+    sessions.set(token, Date.now() + SESSION_TTL_MS);
+    res.setHeader(
+      'Set-Cookie',
+      `${AUTH_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}${req.protocol === 'https' ? '; Secure' : ''}`
+    );
+    res.json({ success: true });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const token = parseCookies(req)[AUTH_COOKIE];
+    if (token) sessions.delete(token);
+    res.setHeader('Set-Cookie', `${AUTH_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+    res.json({ success: true });
+  });
+
+  // Everything below /api (except the public routes) requires a panel session.
+  app.use('/api', (req, res, next) => {
+    const publicPaths = new Set([
+      '/health',
+      '/version',
+      '/forward',
+      '/auth/status',
+      '/auth/login',
+      '/auth/logout',
+      '/telegram/bot-avatar',
+    ]);
+    if (publicPaths.has(req.path)) {
+      next();
+      return;
+    }
+    requireAdmin(req, res, next);
   });
 
   // --- API Routes ---
@@ -56,10 +276,10 @@ async function startServer() {
   // App version check
   app.get('/api/version', (req, res) => {
     res.json({
-      version: '1.3.0',
-      latestVersion: '1.3.0',
+      version: APP_VERSION,
+      latestVersion: APP_VERSION,
       downloadUrl: 'https://github.com/vegych/PushToWeb/releases/latest',
-      releaseNotes: '• Обновление 1.3.0: Полноценное локальное сохранение статистики и журнала пересылки на устройстве Android (SharedPreferences)\n• Исправлено обновление счетчиков пересланных SMS и Push в реальном времени при открытом и закрытом приложении\n• Корректное определение точной нативной версии приложения AndroidBridge',
+      releaseNotes: '• Актуальная версия PushToWeb',
     });
   });
 
@@ -69,7 +289,8 @@ async function startServer() {
   });
 
   app.post('/api/settings', (req, res) => {
-    serverSettings = { ...serverSettings, ...req.body };
+    serverSettings = { ...serverSettings, ...sanitizeSettingsPatch(req.body) };
+    persistState();
     res.json({ success: true, settings: serverSettings });
   });
 
@@ -81,6 +302,7 @@ async function startServer() {
   app.post('/api/rules', (req, res) => {
     if (Array.isArray(req.body)) {
       serverRules = req.body;
+      persistState();
     }
     res.json({ success: true, count: serverRules.length });
   });
@@ -92,7 +314,66 @@ async function startServer() {
 
   app.post('/api/logs/clear', (req, res) => {
     serverLogs = [];
+    persistState();
     res.json({ success: true });
+  });
+
+  // Resend a single log entry through a specific channel.
+  app.post('/api/logs/resend', async (req, res) => {
+    const log = req.body?.log;
+    const channel = String(req.body?.channel || '');
+    if (!log || (channel !== 'telegram' && channel !== 'smtp')) {
+      res.status(400).json({ success: false, error: 'log and channel=telegram|smtp are required' });
+      return;
+    }
+
+    try {
+      if (channel === 'telegram') {
+        if (!serverSettings.telegramBotToken || !serverSettings.telegramChatId) {
+          res.status(400).json({ success: false, error: 'Telegram не настроен' });
+          return;
+        }
+        const formatted = formatTelegramMessage({
+          appDisplayName: log.appName || 'PushToWeb',
+          title: log.title || '',
+          text: log.text || '',
+          sender: log.sender || '',
+          otpCode: log.otpCode,
+          operator: log.operator,
+          simSlot: log.simSlot,
+          timestamp: log.timestamp || Date.now(),
+          settings: serverSettings,
+          isSms: log.type === 'sms',
+        });
+        const result = await sendTelegramMessage(
+          serverSettings.telegramBotToken,
+          serverSettings.telegramChatId,
+          formatted,
+          false,
+          serverSettings.telegramApiEndpoint || 'https://api.telegram.org'
+        );
+        res.status(result.success ? 200 : 400).json(result);
+        return;
+      }
+
+      if (!serverSettings.smtpHost || !serverSettings.smtpTo) {
+        res.status(400).json({ success: false, error: 'SMTP не настроен' });
+        return;
+      }
+      const escapeHtml = (value: string) =>
+        value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const result = await sendSmtpMessage(
+        serverSettings,
+        `${serverSettings.smtpSubjectPrefix || 'PushToWeb'} · ${log.appName || 'Message'}`,
+        `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${escapeHtml(log.text || '')}</div>`
+      );
+      res.status(result.success ? 200 : 400).json(result);
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Resend failed',
+      });
+    }
   });
 
   // Apps Sync endpoint: device can send full package list
@@ -128,6 +409,7 @@ async function startServer() {
       }
     }
     res.json({ success: true, total: serverRules.length });
+    persistState();
   });
 
   // Telegram bot test
@@ -135,7 +417,7 @@ async function startServer() {
     const token = req.body.token || serverSettings.telegramBotToken;
     const chatId = req.body.chatId || serverSettings.telegramChatId;
     const endpoint = req.body.apiEndpoint || serverSettings.telegramApiEndpoint || 'https://api.telegram.org';
-    const text = req.body.text || '🔔 <b>Тестовое уведомление от SMS Forwarder!</b>\n\nБот и пересылка настроены успешно. Вы будете получать сообщения и пуши в этот чат.';
+    const text = req.body.text || '🔔 <b>PushToWeb test notification</b>\n\nBot and forwarding are configured correctly. You will receive messages in this chat.';
 
     const tokenRes = await testBotToken(token, endpoint);
     if (!tokenRes.success) {
@@ -203,7 +485,7 @@ async function startServer() {
     // 2. Set default descriptions:
     // User request: No welcome description (clear it), only bot header (short_description) and avatar:
     // Шапка: 🔔 Пересылка SMS, кодов подтверждения и пуш-уведомлений Android
-    const defaultShortDescription = '🔔 Пересылка SMS, кодов подтверждения и пуш-уведомлений Android';
+    const defaultShortDescription = 'PushToWeb: SMS, 2FA codes and Android push notifications to Telegram';
 
     try {
       const metaRes = await setBotMetadata(token, {
@@ -268,7 +550,7 @@ async function startServer() {
         buffer = Buffer.from(image, 'base64');
       }
 
-      const tempUploadPath = '/tmp/custom_avatar_upload.png';
+      const tempUploadPath = path.join(os.tmpdir(), `pushtoweb_avatar_${Date.now()}.png`);
       fs.writeFileSync(tempUploadPath, buffer);
 
       const publicDir = path.join(__dirname, 'public');
@@ -345,17 +627,41 @@ async function startServer() {
    * URL: POST /api/forward?key=<gatewayApiKey>
    */
   app.post('/api/forward', async (req, res) => {
+    // Device webhooks are intentionally public with the gateway key; allow CORS
+    // only for this endpoint so browser-based clients can post messages.
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-API-Key');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+
+    const ip = req.socket.remoteAddress || 'unknown';
+    if (!consumeRateLimit(forwardAttempts, ip, 240, 60 * 1000)) {
+      res.status(429).json({ success: false, error: 'Слишком много сообщений. Повторите позже.' });
+      return;
+    }
+
     const providedKey = (req.query.key as string) || req.headers['x-api-key'] || req.body.apiKey;
 
     // Validate gateway API key if one is set
     if (serverSettings.gatewayApiKey && serverSettings.gatewayApiKey.trim() !== '') {
-      if (providedKey !== serverSettings.gatewayApiKey) {
+      const expected = Buffer.from(serverSettings.gatewayApiKey);
+      const actual = Buffer.from(String(providedKey || ''));
+      const valid = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+      if (!valid) {
         res.status(401).json({
           success: false,
           error: 'Неверный API ключ шлюза (Invalid Gateway API key)',
         });
         return;
       }
+    }
+
+    // Never store the gateway key inside log payloads.
+    if (req.body && typeof req.body === 'object' && 'apiKey' in req.body) {
+      delete (req.body as Record<string, unknown>).apiKey;
     }
 
     const payload: IncomingMessagePayload = {
@@ -415,6 +721,7 @@ async function startServer() {
     if (!filterRes.allowed) {
       serverLogs.unshift(logEntry);
       if (serverLogs.length > 200) serverLogs.pop();
+      persistState();
 
       res.json({
         success: true,
@@ -425,17 +732,24 @@ async function startServer() {
       return;
     }
 
-    // Forward to Telegram
-    if (!serverSettings.telegramBotToken || !serverSettings.telegramChatId) {
+    // Forward to Telegram and/or SMTP
+    const telegramConfigured = Boolean(serverSettings.telegramDeliveryEnabled) &&
+      Boolean(serverSettings.telegramBotToken && serverSettings.telegramChatId);
+    const smtpConfigured = Boolean(serverSettings.smtpEnabled) &&
+      Boolean(serverSettings.smtpHost && serverSettings.smtpTo);
+    if (!telegramConfigured && !smtpConfigured) {
       logEntry.status = 'error';
-      logEntry.errorDetails = 'Бот Telegram или Chat ID не настроены в панели управления';
+      logEntry.errorDetails = !serverSettings.telegramDeliveryEnabled && !serverSettings.smtpEnabled
+        ? 'Не выбран ни один канал доставки'
+        : 'Не настроены выбранные каналы доставки (Telegram / SMTP)';
       serverLogs.unshift(logEntry);
       if (serverLogs.length > 200) serverLogs.pop();
+      persistState();
 
       res.status(500).json({
         success: false,
         forwarded: false,
-        error: 'Бот Telegram не настроен. Укажите Bot Token и Chat ID в панели управления.',
+        error: logEntry.errorDetails,
         logId: logEntry.id,
       });
       return;
@@ -461,36 +775,94 @@ async function startServer() {
           discoveredFromDevice: true,
           installedOnDevice: true,
         });
+        persistState();
       }
     }
 
-    const tgRes = await sendTelegramMessage(
-      serverSettings.telegramBotToken,
-      serverSettings.telegramChatId,
-      filterRes.formattedText,
-      filterRes.silent,
-      serverSettings.telegramApiEndpoint || 'https://api.telegram.org'
-    );
+    let telegramMessageId: number | undefined;
+    let telegramError: string | undefined;
+    if (telegramConfigured) {
+      const tgRes = await sendTelegramMessage(
+        serverSettings.telegramBotToken,
+        serverSettings.telegramChatId,
+        filterRes.formattedText,
+        filterRes.silent,
+        serverSettings.telegramApiEndpoint || 'https://api.telegram.org'
+      );
+      telegramMessageId = tgRes.messageId;
+      telegramError = tgRes.error;
+    }
 
-    if (tgRes.success) {
+    let smtpError: string | undefined;
+    if (smtpConfigured) {
+      const appDisplayName = payload.appName || filterRes.matchedRule?.name || (payload.type === 'sms' ? 'SMS' : 'Уведомление');
+      const smtpRes = await sendSmtpMessage(
+        serverSettings,
+        `${serverSettings.smtpSubjectPrefix || 'PushToWeb'} · ${appDisplayName}`,
+        filterRes.formattedText
+      );
+      if (!smtpRes.success) smtpError = smtpRes.error;
+    }
+
+    const telegramOk = telegramConfigured && !telegramError;
+    const smtpOk = smtpConfigured && !smtpError;
+    const delivered = telegramOk || smtpOk;
+
+    logEntry.status = delivered ? 'forwarded' : 'error';
+    logEntry.telegramMessageId = telegramMessageId;
+    logEntry.deliveredVia = telegramOk && smtpOk
+      ? 'both'
+      : telegramOk
+      ? 'telegram'
+      : smtpOk
+      ? 'smtp'
+      : undefined;
+    logEntry.telegramStatus = !serverSettings.telegramDeliveryEnabled
+      ? 'disabled'
+      : telegramOk
+      ? 'sent'
+      : 'error';
+    logEntry.smtpStatus = !serverSettings.smtpEnabled
+      ? 'disabled'
+      : smtpOk
+      ? 'sent'
+      : 'error';
+    logEntry.telegramError = telegramConfigured && telegramError ? telegramError : undefined;
+    logEntry.smtpError = smtpConfigured && smtpError ? smtpError : undefined;
+    if (telegramConfigured && telegramError) {
+      logEntry.errorDetails = `Telegram: ${telegramError}`;
+    }
+    if (smtpConfigured && smtpError) {
+      logEntry.errorDetails = `${logEntry.errorDetails ? `${logEntry.errorDetails}; ` : ''}SMTP: ${smtpError}`;
+    }
+    if (delivered && logEntry.errorDetails) {
       logEntry.status = 'forwarded';
-      logEntry.telegramMessageId = tgRes.messageId;
-    } else {
-      logEntry.status = 'error';
-      logEntry.errorDetails = tgRes.error;
     }
 
     serverLogs.unshift(logEntry);
     if (serverLogs.length > 200) serverLogs.pop();
+    persistState();
 
     res.json({
-      success: tgRes.success,
-      forwarded: tgRes.success,
+      success: delivered,
+      forwarded: delivered,
       otpCode: filterRes.otpCode,
-      telegramMessageId: tgRes.messageId,
-      error: tgRes.error,
+      telegramMessageId,
+      smtp: smtpConfigured ? { success: smtpOk, error: smtpError } : undefined,
+      error: delivered ? logEntry.errorDetails : (telegramError || smtpError),
       logId: logEntry.id,
     });
+  });
+
+  // SMTP test endpoint
+  app.post('/api/smtp/test', async (req, res) => {
+    const settings = { ...serverSettings, ...sanitizeSettingsPatch(req.body) };
+    const result = await sendSmtpMessage(
+      settings,
+      `${settings.smtpSubjectPrefix || 'PushToWeb'} · SMTP test`,
+      '<b>PushToWeb SMTP test</b><br>SMTP connection is working.'
+    );
+    res.status(result.success ? 200 : 400).json(result);
   });
 
   // MacroDroid ready-to-import configuration file download
@@ -534,11 +906,11 @@ async function startServer() {
       const JSZip = (await import('jszip')).default;
       const zip = new JSZip();
 
-      const host = req.get('host') || 'localhost:3000';
-      const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
-      const webhookUrl = `${protocol}://${host}/api/forward?key=${serverSettings.gatewayApiKey}`;
-      const botToken = serverSettings.telegramBotToken || "";
-      const chatId = serverSettings.telegramChatId || "";
+      // Exported source must never contain live credentials. The user configures
+      // the bot token, chat ID and webhook inside the app after installation.
+      const webhookUrl = '';
+      const botToken = '';
+      const chatId = '';
       const apiEndpoint = serverSettings.telegramApiEndpoint || "https://api.telegram.org";
 
       // 1. Root files
@@ -696,7 +1068,7 @@ object Config {
     var TELEGRAM_BOT_TOKEN = "${botToken}"
     var TELEGRAM_CHAT_ID = "${chatId}"
     var TELEGRAM_API_ENDPOINT = "${apiEndpoint}"
-    var APP_VERSION_NAME = "1.3.0"
+    var APP_VERSION_NAME = "1.3.1"
 }
 `.trim());
 
@@ -1297,8 +1669,15 @@ class MainActivity : AppCompatActivity() {
       const JSZip = (await import('jszip')).default;
       const zip = new JSZip();
 
-      const ignoredDirs = new Set(['node_modules', 'dist', '.git', '.cache']);
-      const ignoredFiles = new Set(['.env', 'bun.lock']);
+      const ignoredDirs = new Set(['node_modules', 'dist', '.git', '.cache', 'data', '.gradle', 'build']);
+      const ignoredFiles = new Set([
+        '.env',
+        'bun.lock',
+        'release.p12',
+        'release.jks',
+        'debug.keystore',
+        'state.json',
+      ]);
 
       function addDirectoryToZip(dirPath: string, zipFolder: any) {
         const entries = fs.readdirSync(dirPath, { withFileTypes: true });
@@ -1312,7 +1691,8 @@ class MainActivity : AppCompatActivity() {
               addDirectoryToZip(path.join(dirPath, entry.name), subFolder);
             }
           } else if (entry.isFile()) {
-            if (!ignoredFiles.has(entry.name)) {
+            const isSecretFile = /\.(p12|jks|keystore)$/i.test(entry.name) || entry.name === '.env';
+            if (!ignoredFiles.has(entry.name) && !isSecretFile) {
               const fileData = fs.readFileSync(path.join(dirPath, entry.name));
               zipFolder.file(entry.name, fileData);
             }
@@ -1324,7 +1704,7 @@ class MainActivity : AppCompatActivity() {
 
       const content = await zip.generateAsync({ type: 'nodebuffer' });
       res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', 'attachment; filename="pushtoweb-v1.0.0.zip"');
+      res.setHeader('Content-Disposition', `attachment; filename="pushtoweb-v${APP_VERSION}.zip"`);
       res.send(content);
     } catch (e: any) {
       res.status(500).json({ error: e.message });
@@ -1345,8 +1725,11 @@ class MainActivity : AppCompatActivity() {
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SMS & Push Forwarder server running on http://0.0.0.0:${PORT}`);
+  app.listen(PORT, HOST, () => {
+    console.log(`PushToWeb server running on http://${HOST}:${PORT}`);
+    if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !PANEL_PASSWORD) {
+      console.warn('WARNING: server is reachable from the network without PANEL_PASSWORD. Set PANEL_PASSWORD before exposing it.');
+    }
   });
 }
 

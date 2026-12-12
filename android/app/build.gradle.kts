@@ -1,37 +1,20 @@
-import java.io.File
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
-val ensureKeystore = tasks.register("ensureKeystore") {
-    doLast {
-        val ksFile = file("release.jks")
-        if (!ksFile.exists()) {
-            println("Generating release.jks keystore...")
-            val javaHome = System.getProperty("java.home")
-            val keytoolBin = File(javaHome, "bin/keytool").absolutePath
-            val keytoolCmd = if (File(keytoolBin).exists()) keytoolBin else "keytool"
-
-            project.exec {
-                commandLine(
-                    keytoolCmd,
-                    "-genkeypair",
-                    "-v",
-                    "-keystore", ksFile.absolutePath,
-                    "-alias", "pushtoweb",
-                    "-keyalg", "RSA",
-                    "-keysize", "2048",
-                    "-validity", "10000",
-                    "-storepass", "pushtowebpass",
-                    "-keypass", "pushtowebpass",
-                    "-dname", "CN=PushToWeb, OU=App, O=PushToWeb, L=City, ST=State, C=RU"
-                )
-            }
-        }
-    }
-}
+// Release signing is configured only through environment variables or Gradle
+// properties. Never commit a keystore or a password to the repository.
+val releaseKeystorePath = System.getenv("PUSHTOWEB_KEYSTORE")
+    ?: (project.findProperty("pushtowebKeystore") as? String)
+val releaseStorePassword = System.getenv("PUSHTOWEB_KEYSTORE_PASSWORD")
+    ?: (project.findProperty("pushtowebKeystorePassword") as? String)
+val releaseKeyAlias = System.getenv("PUSHTOWEB_KEY_ALIAS")
+    ?: (project.findProperty("pushtowebKeyAlias") as? String)
+    ?: "pushtoweb"
+val releaseKeyPassword = System.getenv("PUSHTOWEB_KEY_PASSWORD")
+    ?: (project.findProperty("pushtowebKeyPassword") as? String)
+    ?: releaseStorePassword
 
 android {
     namespace = "ru.pushtoweb.app"
@@ -42,7 +25,7 @@ android {
         minSdk = 26
         targetSdk = 34
 
-        val parsedVersionName = (project.findProperty("versionName") as? String) ?: "1.3.0"
+        val parsedVersionName = (project.findProperty("versionName") as? String) ?: "1.4.6"
         val calculatedCode = try {
             val parts = parsedVersionName.replace("^v".toRegex(), "").split(".")
             val major = parts.getOrNull(0)?.toIntOrNull() ?: 1
@@ -63,25 +46,27 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            val p12File = file("release.p12")
-            val jksFile = file("release.jks")
-            storeFile = if (p12File.exists()) p12File else if (jksFile.exists()) jksFile else file("debug.keystore")
-            storePassword = if (p12File.exists() || jksFile.exists()) "pushtowebpass" else "android"
-            keyAlias = if (p12File.exists() || jksFile.exists()) "pushtoweb" else "androiddebugkey"
-            keyPassword = if (p12File.exists() || jksFile.exists()) "pushtowebpass" else "android"
+        if (!releaseKeystorePath.isNullOrBlank() && file(releaseKeystorePath).exists() &&
+            !releaseStorePassword.isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
             isDebuggable = true
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -100,4 +85,11 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }
+
+
+
+
+
+

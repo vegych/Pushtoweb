@@ -13,10 +13,12 @@ import {
   ChevronRight,
   Clock,
   Layers,
-  Info
+  Info,
+  Mail
 } from 'lucide-react';
 import { ForwardedMessageLog, ForwardingSettings } from '../types';
 import { sendTelegramMessage } from '../services/telegram';
+import { Language, tr } from '../utils/i18n';
 
 interface LogsTabProps {
   logs: ForwardedMessageLog[];
@@ -24,6 +26,7 @@ interface LogsTabProps {
   onClearLogs: () => void;
   onRefreshLogs: () => void;
   onShowToast: (msg: string, type?: 'success' | 'error') => void;
+  lang: Language;
 }
 
 export const LogsTab: React.FC<LogsTabProps> = ({
@@ -32,8 +35,10 @@ export const LogsTab: React.FC<LogsTabProps> = ({
   onClearLogs,
   onRefreshLogs,
   onShowToast,
+  lang,
 }) => {
   const [filterStatus, setFilterStatus] = useState<'all' | 'forwarded' | 'blocked' | 'error'>('all');
+  const [channelFilter, setChannelFilter] = useState<'all' | 'telegram' | 'smtp'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
   const [isResending, setIsResending] = useState<string | null>(null);
@@ -51,6 +56,14 @@ export const LogsTab: React.FC<LogsTabProps> = ({
   // Filtered list
   const filteredLogs = logs.filter((log) => {
     const matchesStatus = filterStatus === 'all' ? true : log.status === filterStatus;
+    const matchesChannel =
+      channelFilter === 'all'
+        ? true
+        : channelFilter === 'telegram'
+        ? log.telegramStatus === 'sent' ||
+          log.telegramStatus === 'error' ||
+          (!log.telegramStatus && !log.smtpStatus && log.status === 'forwarded')
+        : log.smtpStatus === 'sent' || log.smtpStatus === 'error';
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
       !q ||
@@ -59,7 +72,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
       log.text.toLowerCase().includes(q) ||
       (log.otpCode && log.otpCode.includes(q));
 
-    return matchesStatus && matchesSearch;
+    return matchesStatus && matchesChannel && matchesSearch;
   });
 
   // Stats calculation
@@ -67,6 +80,12 @@ export const LogsTab: React.FC<LogsTabProps> = ({
   const forwardedCount = logs.filter((l) => l.status === 'forwarded').length;
   const blockedCount = logs.filter((l) => l.status === 'blocked').length;
   const errorCount = logs.filter((l) => l.status === 'error').length;
+  const telegramSentCount = logs.filter(
+    (l) =>
+      l.telegramStatus === 'sent' ||
+      (!l.telegramStatus && !l.smtpStatus && l.status === 'forwarded')
+  ).length;
+  const smtpSentCount = logs.filter((l) => l.smtpStatus === 'sent').length;
 
   const handleExportJson = () => {
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(logs, null, 2));
@@ -79,27 +98,55 @@ export const LogsTab: React.FC<LogsTabProps> = ({
     onShowToast('Журнал экспортирован в JSON', 'success');
   };
 
-  const handleResend = async (log: ForwardedMessageLog, e: React.MouseEvent) => {
+  const handleResend = async (log: ForwardedMessageLog, channel: 'telegram' | 'smtp', e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!settings.telegramBotToken || !settings.telegramChatId) {
+    const key = `${log.id}:${channel}`;
+
+    if (typeof window !== 'undefined' && window.AndroidBridge?.resendLog) {
+      window.AndroidBridge.resendLog(JSON.stringify(log), channel);
+      onShowToast(
+        channel === 'telegram'
+          ? 'Повторная отправка в Telegram поставлена в очередь'
+          : 'Повторная отправка по SMTP поставлена в очередь',
+        'success'
+      );
+      return;
+    }
+
+    if (channel === 'telegram' && (!settings.telegramBotToken || !settings.telegramChatId)) {
       onShowToast('Telegram бот не настроен', 'error');
       return;
     }
 
-    setIsResending(log.id);
+    setIsResending(key);
     try {
-      const formatted = `📲 <b>${log.appName}</b> · <i>${log.sender}</i>\n${log.text}${log.otpCode ? `\n\n🔑 Код: <code>${log.otpCode}</code>` : ''}`;
-      const res = await sendTelegramMessage(
-        settings.telegramBotToken,
-        settings.telegramChatId,
-        formatted,
-        false,
-        settings.telegramApiEndpoint
-      );
-      if (res.success) {
-        onShowToast(`Сообщение ${log.id} повторно отправлено в Telegram!`, 'success');
+      if (channel === 'telegram') {
+        const formatted = `📲 <b>${log.appName}</b> · <i>${log.sender}</i>\n${log.text}${log.otpCode ? `\n\n🔑 Код: <code>${log.otpCode}</code>` : ''}`;
+        const res = await sendTelegramMessage(
+          settings.telegramBotToken,
+          settings.telegramChatId,
+          formatted,
+          false,
+          settings.telegramApiEndpoint
+        );
+        if (res.success) {
+          onShowToast('Сообщение повторно отправлено в Telegram', 'success');
+        } else {
+          onShowToast(`Ошибка отправки: ${res.error}`, 'error');
+        }
       } else {
-        onShowToast(`Ошибка отправки: ${res.error}`, 'error');
+        const response = await fetch('/api/logs/resend', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ log, channel: 'smtp' }),
+        });
+        const data = await response.json();
+        if (response.ok && data.success) {
+          onShowToast('Сообщение повторно отправлено по SMTP', 'success');
+        } else {
+          onShowToast(`Ошибка SMTP: ${data.error || response.status}`, 'error');
+        }
       }
     } finally {
       setIsResending(null);
@@ -109,10 +156,10 @@ export const LogsTab: React.FC<LogsTabProps> = ({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       {/* Top Banner & Stats Overview */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {/* Total */}
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <div className="text-xs text-slate-400 font-medium">Всего обработано</div>
+          <div className="text-xs text-slate-400 font-medium">{tr(lang, 'Всего обработано', 'Total processed')}</div>
           <div className="text-2xl font-bold font-mono text-white mt-1 tabular-nums">
             {totalCount}
           </div>
@@ -121,19 +168,41 @@ export const LogsTab: React.FC<LogsTabProps> = ({
         {/* Forwarded */}
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
           <div className="text-xs text-emerald-400 font-medium flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Переслано в Telegram
+            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+            {tr(lang, 'Доставлено', 'Delivered')}
           </div>
           <div className="text-2xl font-bold font-mono text-emerald-400 mt-1 tabular-nums">
             {forwardedCount}
           </div>
         </div>
 
+        {/* Telegram */}
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <div className="text-xs text-sky-400 font-medium flex items-center gap-1.5">
+            <Send className="w-3.5 h-3.5" aria-hidden="true" />
+            Telegram
+          </div>
+          <div className="text-2xl font-bold font-mono text-sky-400 mt-1 tabular-nums">
+            {telegramSentCount}
+          </div>
+        </div>
+
+        {/* SMTP */}
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <div className="text-xs text-emerald-400 font-medium flex items-center gap-1.5">
+            <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+            Email / SMTP
+          </div>
+          <div className="text-2xl font-bold font-mono text-emerald-400 mt-1 tabular-nums">
+            {smtpSentCount}
+          </div>
+        </div>
+
         {/* Blocked */}
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
           <div className="text-xs text-amber-400 font-medium flex items-center gap-1.5">
-            <XCircle className="w-3.5 h-3.5" />
-            Отфильтровано
+            <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            {tr(lang, 'Отфильтровано', 'Filtered')}
           </div>
           <div className="text-2xl font-bold font-mono text-amber-400 mt-1 tabular-nums">
             {blockedCount}
@@ -143,8 +212,8 @@ export const LogsTab: React.FC<LogsTabProps> = ({
         {/* Errors */}
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
           <div className="text-xs text-rose-400 font-medium flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5" />
-            Ошибки
+            <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+            {tr(lang, 'Ошибки', 'Errors')}
           </div>
           <div className="text-2xl font-bold font-mono text-rose-400 mt-1 tabular-nums">
             {errorCount}
@@ -220,6 +289,32 @@ export const LogsTab: React.FC<LogsTabProps> = ({
         </div>
       </div>
 
+      {/* Channel filter */}
+      <div className="flex items-center gap-1.5 overflow-x-auto">
+        <span className="text-[11px] text-slate-500 dark:text-slate-400 mr-1">
+          {tr(lang, 'Канал:', 'Channel:')}
+        </span>
+        {[
+          { id: 'all', label: tr(lang, 'Все', 'All') },
+          { id: 'telegram', label: 'Telegram' },
+          { id: 'smtp', label: 'SMTP / Email' },
+        ].map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={channelFilter === item.id}
+            onClick={() => setChannelFilter(item.id as 'all' | 'telegram' | 'smtp')}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors ${
+              channelFilter === item.id
+                ? 'bg-sky-600 text-white'
+                : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
       {/* Logs Table / List */}
       <div className="space-y-2">
         {filteredLogs.map((log) => {
@@ -232,6 +327,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
           const dateStr = new Date(log.timestamp).toLocaleDateString('ru-RU', {
             day: '2-digit',
             month: '2-digit',
+            year: 'numeric',
           });
 
           return (
@@ -284,6 +380,30 @@ export const LogsTab: React.FC<LogsTabProps> = ({
                       {log.otpCode}
                     </span>
                   )}
+
+                  {(log.telegramStatus === 'sent' ||
+                    (!log.telegramStatus && !log.smtpStatus && log.status === 'forwarded')) && (
+                    <span className="px-1.5 py-0.5 rounded bg-sky-950/80 border border-sky-500/40 text-sky-300 text-[10px] font-semibold flex items-center gap-1 shrink-0">
+                      <Send className="w-3 h-3" aria-hidden="true" />
+                      TG
+                    </span>
+                  )}
+                  {log.smtpStatus === 'sent' && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold flex items-center gap-1 shrink-0">
+                      <Mail className="w-3 h-3" aria-hidden="true" />
+                      Email
+                    </span>
+                  )}
+                  {log.telegramStatus === 'error' && (
+                    <span className="px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-500/40 text-rose-300 text-[10px] font-semibold shrink-0">
+                      TG error
+                    </span>
+                  )}
+                  {log.smtpStatus === 'error' && (
+                    <span className="px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-500/40 text-rose-300 text-[10px] font-semibold shrink-0">
+                      Email error
+                    </span>
+                  )}
                 </div>
 
                 {/* Right zone: Text preview & quick actions */}
@@ -292,21 +412,32 @@ export const LogsTab: React.FC<LogsTabProps> = ({
                     {log.title ? `${log.title}: ${log.text}` : log.text}
                   </span>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={(e) => handleResend(log, e)}
-                      disabled={isResending === log.id}
-                      className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+                      onClick={(e) => handleResend(log, 'telegram', e)}
+                      disabled={isResending === `${log.id}:telegram`}
+                      className="tap-target p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors disabled:opacity-40"
                       title="Повторить отправку в Telegram"
+                      aria-label="Повторить отправку в Telegram"
                     >
-                      <Send className="w-3.5 h-3.5" />
+                      <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleResend(log, 'smtp', e)}
+                      disabled={isResending === `${log.id}:smtp`}
+                      className="tap-target p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors disabled:opacity-40"
+                      title="Повторить отправку по SMTP"
+                      aria-label="Повторить отправку по SMTP"
+                    >
+                      <Mail className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
 
                     {isExpanded ? (
-                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                      <ChevronDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
                     ) : (
-                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                      <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
                     )}
                   </div>
                 </div>
@@ -327,7 +458,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
                           : 'text-rose-400'
                       }`}
                     >
-                      {log.status === 'forwarded' && 'Переслано в Telegram'}
+                      {log.status === 'forwarded' && 'Доставлено'}
                       {log.status === 'blocked' && `Заблокировано (${log.blockedReason || 'правило фильтра'})`}
                       {log.status === 'error' && `Ошибка (${log.errorDetails})`}
                     </span>
@@ -336,6 +467,54 @@ export const LogsTab: React.FC<LogsTabProps> = ({
                         (TG Message ID: {log.telegramMessageId})
                       </span>
                     )}
+                  </div>
+
+                  {/* Per-channel status */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-slate-500 font-medium">Каналы:</span>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] ${
+                      log.telegramStatus === 'sent'
+                        ? 'text-sky-300 bg-sky-950/60 border-sky-500/40'
+                        : log.telegramStatus === 'error'
+                        ? 'text-rose-300 bg-rose-950/60 border-rose-500/40'
+                        : 'text-slate-500 bg-slate-900 border-slate-800'
+                    }`}>
+                      <Send className="w-3 h-3" aria-hidden="true" />
+                      Telegram: {log.telegramStatus || '—'}
+                      {log.telegramError && ` (${log.telegramError})`}
+                    </span>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] ${
+                      log.smtpStatus === 'sent'
+                        ? 'text-emerald-300 bg-emerald-950/60 border-emerald-500/40'
+                        : log.smtpStatus === 'error'
+                        ? 'text-rose-300 bg-rose-950/60 border-rose-500/40'
+                        : 'text-slate-500 bg-slate-900 border-slate-800'
+                    }`}>
+                      <Mail className="w-3 h-3" aria-hidden="true" />
+                      Email: {log.smtpStatus || '—'}
+                      {log.smtpError && ` (${log.smtpError})`}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => handleResend(log, 'telegram', e)}
+                      disabled={isResending === `${log.id}:telegram`}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-[11px] font-medium flex items-center gap-1.5"
+                    >
+                      <Send className="w-3 h-3" aria-hidden="true" />
+                      Повторить Telegram
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleResend(log, 'smtp', e)}
+                      disabled={isResending === `${log.id}:smtp`}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-[11px] font-medium flex items-center gap-1.5"
+                    >
+                      <Mail className="w-3 h-3" aria-hidden="true" />
+                      Повторить SMTP
+                    </button>
                   </div>
 
                   {/* Full Text */}

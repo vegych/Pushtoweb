@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { 
   Power, 
   Bell, 
@@ -14,11 +14,16 @@ import {
   FileJson,
   Zap,
   AlertTriangle,
-  Image
+  Image,
+  ShieldCheck,
+  LogOut
 } from 'lucide-react';
 import { ForwardingSettings, AppFilterRule } from '../types';
-import { Language, LanguageMode, Theme, ThemeMode, translations } from '../utils/i18n';
+import { Language, LanguageMode, Theme, ThemeMode, translations, tr } from '../utils/i18n';
 import { DEFAULT_SETTINGS, PREDEFINED_APPS } from '../data/predefinedApps';
+import { SwitchButton } from './ui/Switch';
+import { ConfirmDialog } from './ui/ConfirmDialog';
+import { useAuth } from './AuthGate';
 
 interface SettingsTabProps {
   settings: ForwardingSettings;
@@ -50,6 +55,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const t = translations[lang];
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isNativeAndroid = typeof window !== 'undefined' && Boolean(window.AndroidBridge?.isNativeApp?.());
+  const { required: authRequired, logout } = useAuth();
+  const [includeSecrets, setIncludeSecrets] = useState(false);
+  const [isResetOpen, setIsResetOpen] = useState(false);
+  const [importError, setImportError] = useState('');
 
   const [hasNotifPermission, setHasNotifPermission] = React.useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.AndroidBridge?.isNotificationAccessGranted) {
@@ -118,10 +127,20 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   // Export Backup JSON
   const handleExportBackup = () => {
+    const settingsToExport = includeSecrets
+      ? settings
+      : {
+          ...settings,
+          telegramBotToken: '',
+          telegramChatId: '',
+          gatewayApiKey: '',
+          customWebhookUrl: '',
+        };
     const backupData = {
-      version: '1.0',
+      version: '2.0',
       exportedAt: new Date().toISOString(),
-      settings,
+      includesSecrets: includeSecrets,
+      settings: settingsToExport,
       rules,
     };
 
@@ -153,6 +172,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleImportBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setImportError('');
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -160,16 +180,37 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         const content = event.target?.result as string;
         const parsed = JSON.parse(content);
 
-        if (parsed.settings && typeof parsed.settings === 'object') {
-          onUpdateSettings({ ...DEFAULT_SETTINGS, ...parsed.settings });
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error(tr(lang, 'Файл не содержит объект настроек', 'The file does not contain a settings object'));
+        }
+        if (parsed.settings && typeof parsed.settings !== 'object') {
+          throw new Error(tr(lang, 'Поле settings имеет неверный формат', 'The settings field has an invalid format'));
+        }
+        if (parsed.rules !== undefined && !Array.isArray(parsed.rules)) {
+          throw new Error(tr(lang, 'Поле rules должно быть массивом', 'The rules field must be an array'));
+        }
+
+        const nextSettings = parsed.settings
+          ? { ...DEFAULT_SETTINGS, ...parsed.settings }
+          : null;
+        if (nextSettings) {
+          if (typeof nextSettings.telegramBotToken !== 'string' || typeof nextSettings.telegramChatId !== 'string') {
+            throw new Error(tr(lang, 'Токен и Chat ID должны быть строками', 'Token and Chat ID must be strings'));
+          }
+          onUpdateSettings(nextSettings);
         }
         if (Array.isArray(parsed.rules)) {
-          onUpdateRules(parsed.rules);
+          const validRules = parsed.rules.filter(
+            (rule: unknown) => rule && typeof rule === 'object' && typeof (rule as AppFilterRule).packageName === 'string'
+          );
+          onUpdateRules(validRules);
         }
 
         onShowToast(t.importSuccess, 'success');
       } catch (err) {
-        onShowToast(t.importError, 'error');
+        const message = err instanceof Error ? err.message : t.importError;
+        setImportError(message);
+        onShowToast(`${t.importError}: ${message}`, 'error');
       } finally {
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
@@ -181,12 +222,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   // Reset to Defaults
   const handleResetSettings = () => {
-    if (window.confirm(t.resetConfirm)) {
-      onUpdateSettings(DEFAULT_SETTINGS);
-      onUpdateRules(PREDEFINED_APPS);
-      onShowToast(t.resetSuccess, 'success');
-    }
+    onUpdateSettings(DEFAULT_SETTINGS);
+    onUpdateRules(PREDEFINED_APPS);
+    onShowToast(t.resetSuccess, 'success');
   };
+
+
 
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-6 py-5 space-y-6">
@@ -359,7 +400,94 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       </div>
 
-      {/* 2. Appearance & Language */}
+      {/* 2. Filtering & protection */}
+      <div className="p-4 sm:p-5 rounded-2xl dark:bg-slate-900 bg-white border dark:border-slate-800 border-slate-200 shadow-sm space-y-4">
+        <div className="flex items-center gap-2 border-b dark:border-slate-800 border-slate-200 pb-3">
+          <ShieldCheck className="w-4 h-4 text-emerald-500" aria-hidden="true" />
+          <h2 className="text-sm font-bold dark:text-white text-slate-900">
+            {tr(lang, 'Фильтрация и защита', 'Filtering and protection')}
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label className="text-xs">
+            <span className="block font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+              {tr(lang, 'Режим списка приложений', 'App list mode')}
+            </span>
+            <select
+              value={settings.globalFilterMode}
+              onChange={(event) =>
+                onUpdateSettings({
+                  ...settings,
+                  globalFilterMode: event.target.value as ForwardingSettings['globalFilterMode'],
+                })
+              }
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+            >
+              <option value="whitelist">{tr(lang, 'Белый список: только выбранные', 'Whitelist: selected apps only')}</option>
+              <option value="blacklist">{tr(lang, 'Чёрный список: все, кроме выбранных', 'Blacklist: all except selected')}</option>
+            </select>
+          </label>
+
+          <label className="text-xs">
+            <span className="block font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+              {tr(lang, 'Фильтр SIM-карт', 'SIM filter')}
+            </span>
+            <select
+              value={settings.simFilter}
+              onChange={(event) =>
+                onUpdateSettings({
+                  ...settings,
+                  simFilter: event.target.value as ForwardingSettings['simFilter'],
+                })
+              }
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+            >
+              <option value="all">{tr(lang, 'Все SIM', 'All SIMs')}</option>
+              <option value="sim1">SIM 1</option>
+              <option value="sim2">SIM 2</option>
+            </select>
+          </label>
+
+          <label className="text-xs">
+            <span className="block font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+              {tr(lang, 'Окно подавления дубликатов, сек', 'Duplicate suppression window, sec')}
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={600}
+              value={settings.blockDuplicatesSec}
+              onChange={(event) =>
+                onUpdateSettings({
+                  ...settings,
+                  blockDuplicatesSec: Math.max(0, Math.min(600, Number(event.target.value) || 0)),
+                })
+              }
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+            />
+          </label>
+
+          <div className="flex flex-col justify-end gap-2">
+            <SwitchButton
+              checked={settings.otpOnlyGlobal}
+              onChange={(checked) => onUpdateSettings({ ...settings, otpOnlyGlobal: checked })}
+              label={tr(lang, 'Только 2FA / OTP', '2FA / OTP only')}
+              description={tr(lang, 'Пересылать только сообщения с кодом подтверждения', 'Forward only messages containing a verification code')}
+              color="emerald"
+            />
+            <SwitchButton
+              checked={settings.ignoreOngoing}
+              onChange={(checked) => onUpdateSettings({ ...settings, ignoreOngoing: checked })}
+              label={tr(lang, 'Игнорировать постоянные уведомления', 'Ignore ongoing notifications')}
+              description={tr(lang, 'Музыка, загрузки, foreground-сервисы', 'Music, downloads, foreground services')}
+              color="sky"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Appearance & Language */}
       <div className="p-4 sm:p-5 rounded-2xl dark:bg-slate-900 bg-white border dark:border-slate-800 border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center gap-2 border-b dark:border-slate-800 border-slate-200 pb-3">
           <Sun className="w-4 h-4 text-amber-500" />
@@ -479,6 +607,28 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             {t.backupSection}
           </h2>
         </div>
+
+        <label className="flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={includeSecrets}
+            onChange={(event) => setIncludeSecrets(event.target.checked)}
+            className="mt-0.5 rounded border-slate-300 dark:border-slate-700"
+          />
+          <span>
+            {tr(
+              lang,
+              'Включить в бэкап Bot Token, Chat ID и API-ключ. Не отправляйте такой файл третьим лицам.',
+              'Include Bot Token, Chat ID and API key in the backup. Do not share such a file with anyone.'
+            )}
+          </span>
+        </label>
+
+        {importError && (
+          <div role="alert" className="text-[11px] text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
+            {importError}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {/* Export JSON */}

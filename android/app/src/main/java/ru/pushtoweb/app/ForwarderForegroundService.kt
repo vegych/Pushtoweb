@@ -20,6 +20,8 @@ class ForwarderForegroundService : Service() {
         private const val KEY_SMS_ENABLED = "key_sms_enabled"
         private const val KEY_PUSH_ENABLED = "key_push_enabled"
         private const val KEY_SHOW_NOTIF_WHEN_STOPPED = "key_show_notif_when_stopped"
+        private const val KEY_SHOW_STATUS_BAR = "key_show_status_bar_notification"
+        private const val CHANNEL_ID_MIN = "pushtoweb_fg_channel_min"
 
         fun start(context: Context) {
             val intent = Intent(context, ForwarderForegroundService::class.java)
@@ -35,7 +37,8 @@ class ForwarderForegroundService : Service() {
             serviceRunning: Boolean,
             smsEnabled: Boolean,
             pushEnabled: Boolean,
-            showNotifWhenStopped: Boolean = false
+            showNotifWhenStopped: Boolean = false,
+            showStatusBarNotification: Boolean = true
         ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit()
@@ -43,6 +46,7 @@ class ForwarderForegroundService : Service() {
                 .putBoolean(KEY_SMS_ENABLED, smsEnabled)
                 .putBoolean(KEY_PUSH_ENABLED, pushEnabled)
                 .putBoolean(KEY_SHOW_NOTIF_WHEN_STOPPED, showNotifWhenStopped)
+                .putBoolean(KEY_SHOW_STATUS_BAR, showStatusBarNotification)
                 .apply()
 
             val intent = Intent(context, ForwarderForegroundService::class.java).apply {
@@ -51,6 +55,7 @@ class ForwarderForegroundService : Service() {
                 putExtra("smsEnabled", smsEnabled)
                 putExtra("pushEnabled", pushEnabled)
                 putExtra("showNotifWhenStopped", showNotifWhenStopped)
+                putExtra("showStatusBarNotification", showStatusBarNotification)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -76,6 +81,8 @@ class ForwarderForegroundService : Service() {
             ?: prefs.getBoolean(KEY_PUSH_ENABLED, true)
         val showNotifWhenStopped = intent?.getBooleanExtra("showNotifWhenStopped", prefs.getBoolean(KEY_SHOW_NOTIF_WHEN_STOPPED, false))
             ?: prefs.getBoolean(KEY_SHOW_NOTIF_WHEN_STOPPED, false)
+        val showStatusBarNotification = intent?.getBooleanExtra("showStatusBarNotification", prefs.getBoolean(KEY_SHOW_STATUS_BAR, true))
+            ?: prefs.getBoolean(KEY_SHOW_STATUS_BAR, true)
 
         if (!serviceRunning && !showNotifWhenStopped) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -88,7 +95,7 @@ class ForwarderForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        buildAndPostNotification(serviceRunning, smsEnabled, pushEnabled)
+        buildAndPostNotification(serviceRunning, smsEnabled, pushEnabled, showStatusBarNotification)
         return START_STICKY
     }
 
@@ -98,6 +105,7 @@ class ForwarderForegroundService : Service() {
         val smsEnabled = prefs.getBoolean(KEY_SMS_ENABLED, true)
         val pushEnabled = prefs.getBoolean(KEY_PUSH_ENABLED, true)
         val showNotifWhenStopped = prefs.getBoolean(KEY_SHOW_NOTIF_WHEN_STOPPED, false)
+        val showStatusBarNotification = prefs.getBoolean(KEY_SHOW_STATUS_BAR, true)
 
         if (!serviceRunning && !showNotifWhenStopped) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -110,10 +118,15 @@ class ForwarderForegroundService : Service() {
             return
         }
 
-        buildAndPostNotification(serviceRunning, smsEnabled, pushEnabled)
+        buildAndPostNotification(serviceRunning, smsEnabled, pushEnabled, showStatusBarNotification)
     }
 
-    private fun buildAndPostNotification(serviceRunning: Boolean, smsEnabled: Boolean, pushEnabled: Boolean) {
+    private fun buildAndPostNotification(
+        serviceRunning: Boolean,
+        smsEnabled: Boolean,
+        pushEnabled: Boolean,
+        showStatusBarNotification: Boolean
+    ) {
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
@@ -122,17 +135,18 @@ class ForwarderForegroundService : Service() {
         )
 
         val statusText = when {
-            !serviceRunning -> "⏸️ PushToWeb на паузе (SMS: Выкл · Push: Выкл)"
-            smsEnabled && pushEnabled -> "🟢 Активен: SMS [ВКЛ] · Push [ВКЛ]"
-            smsEnabled && !pushEnabled -> "🟢 Активен: SMS [ВКЛ] · Push [ВЫКЛ]"
-            !smsEnabled && pushEnabled -> "🟢 Активен: Push [ВКЛ] · SMS [ВЫКЛ]"
-            else -> "⚠️ Сервис включен (SMS и Push выключены)"
+            !serviceRunning -> "PushToWeb на паузе (SMS: выкл · Push: выкл)"
+            smsEnabled && pushEnabled -> "SMS включены · Push включены"
+            smsEnabled && !pushEnabled -> "SMS включены · Push выключены"
+            !smsEnabled && pushEnabled -> "Push включены · SMS выключены"
+            else -> "Сервис включён (SMS и Push выключены)"
         }
 
-        val subInfo = if (serviceRunning) "Telegram шлюз активен" else "Нажмите для включения"
+        val subInfo = if (serviceRunning) "Пересылка в Telegram активна" else "Нажмите, чтобы включить"
+        val channelId = if (showStatusBarNotification) CHANNEL_ID else CHANNEL_ID_MIN
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("PushToWeb Gateway")
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setContentTitle("PushToWeb")
             .setContentText(statusText)
             .setSubText(subInfo)
             .setSmallIcon(if (serviceRunning) android.R.drawable.ic_dialog_email else android.R.drawable.ic_lock_idle_lock)
@@ -149,6 +163,7 @@ class ForwarderForegroundService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Статус PushToWeb",
@@ -157,8 +172,16 @@ class ForwarderForegroundService : Service() {
                 description = "Показывает в строке состояния работу пересылки SMS и Push"
                 setShowBadge(false)
             }
-            val manager = getSystemService(NotificationManager::class.java)
+            val minChannel = NotificationChannel(
+                CHANNEL_ID_MIN,
+                "Статус PushToWeb (свёрнутый)",
+                NotificationManager.IMPORTANCE_MIN
+            ).apply {
+                description = "Минимальное статус-уведомление foreground-сервиса"
+                setShowBadge(false)
+            }
             manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(minChannel)
         }
     }
 }

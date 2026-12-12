@@ -163,7 +163,7 @@ export function evaluateMessage(
   const matchedRule = findMatchingRule(payload, rules);
 
   if (settings.globalFilterMode === 'whitelist') {
-    if (!matchedRule) {
+    if (!matchedRule && !isSms) {
       return {
         allowed: false,
         reason: `Заблокировано: Приложение [${payload.appName || payload.packageName || 'Неизвестно'}] не добавлено в Белый список`,
@@ -171,7 +171,7 @@ export function evaluateMessage(
         silent: false,
       };
     }
-    if (!matchedRule.enabled) {
+    if (matchedRule && !matchedRule.enabled) {
       return {
         allowed: false,
         reason: `Заблокировано: Приложение [${matchedRule.name}] отключено в Белом списке`,
@@ -242,7 +242,14 @@ export function evaluateMessage(
         };
       }
     } catch {
-      // Regex invalid, ignore or log
+      // Fail closed: a broken regex must never silently disable filtering.
+      return {
+        allowed: false,
+        reason: `Заблокировано: Некорректное регулярное выражение /${matchedRule.regexPattern}/i`,
+        formattedText: '',
+        silent: false,
+        matchedRule,
+      };
     }
   }
 
@@ -308,6 +315,16 @@ export function evaluateMessage(
     silent: matchedRule?.silent ?? false,
     matchedRule,
   };
+}
+
+export function validateRegex(pattern: string): { valid: boolean; error?: string } {
+  if (!pattern.trim()) return { valid: false, error: 'Пустое выражение' };
+  try {
+    new RegExp(pattern, 'i');
+    return { valid: true };
+  } catch (error) {
+    return { valid: false, error: error instanceof Error ? error.message : 'Некорректное выражение' };
+  }
 }
 
 /**

@@ -33,11 +33,27 @@ export interface ForwardingSettings {
   serviceRunning: boolean; // Главный тумблер: Запустить сервис пересылки
   forwardSmsEnabled: boolean; // Включить пересылку SMS
   forwardPushEnabled: boolean; // Включить пересылку push-уведомлений
+  telegramDeliveryEnabled: boolean; // Отправлять сообщения в Telegram
   telegramApiEndpoint: string; // API чата в Telegram (https://api.telegram.org или прокси)
   telegramBotToken: string;
   telegramChatId: string;
+  telegramProxyEnabled: boolean;
+  telegramProxyType: 'http' | 'socks';
+  telegramProxyHost: string;
+  telegramProxyPort: number;
+  telegramProxyUsername: string;
+  telegramProxyPassword: string;
   gatewayApiKey: string;
   customWebhookUrl?: string;
+  smtpEnabled: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecurity: 'ssl' | 'starttls' | 'none';
+  smtpUsername: string;
+  smtpPassword: string;
+  smtpFrom: string;
+  smtpTo: string;
+  smtpSubjectPrefix: string;
   globalFilterMode: 'whitelist' | 'blacklist';
   otpOnlyGlobal: boolean;
   blockDuplicatesSec: number;
@@ -82,12 +98,17 @@ export interface ForwardedMessageLog {
   otpCode?: string;
   simSlot?: number;
   operator?: string; // Имя оператора связи
-  status: 'forwarded' | 'blocked' | 'error';
+  status: 'queued' | 'forwarded' | 'blocked' | 'error';
   blockedReason?: string;
   telegramMessageId?: number;
   errorDetails?: string;
   matchedRuleId?: string;
   rawPayload?: Record<string, any>;
+  deliveredVia?: 'telegram' | 'smtp' | 'both';
+  telegramStatus?: 'pending' | 'sent' | 'error' | 'disabled' | 'blocked';
+  smtpStatus?: 'pending' | 'sent' | 'error' | 'disabled';
+  telegramError?: string;
+  smtpError?: string;
 }
 
 export interface FilterResult {
@@ -113,20 +134,26 @@ export interface AndroidNativeBridge {
   togglePush?: (enabled: boolean) => void;
   updateServiceStatus?: (serviceRunning: boolean, smsEnabled: boolean, pushEnabled: boolean, showNotification?: boolean) => void;
   sendTestTelegram?: () => void;
+  testTelegramToken?: () => void;
+  sendTestSmtp?: () => void;
+  resendLog?: (logJson: string, channel: string) => void;
   syncSettings?: (settingsJson: string) => void;
+  syncForwardingSettings?: (settingsJson: string) => void;
   saveTelegramConfig?: (token: string, chatId: string, endpoint: string, webhook: string) => void;
   getTelegramConfig?: () => string;
   savePushConfig?: (attachPushPhotos: boolean) => void;
   getInstalledApps?: () => string;
   saveBackupJson?: (jsonContent: string, fileName: string) => void;
   getForwardedLogs?: () => string;
+  getQueueSize?: () => number;
+  retryQueuedMessages?: () => void;
   recordForwardedLog?: (logJson: string) => void;
   clearForwardedLogs?: () => void;
   syncAppRules?: (rulesJson: string) => void;
   getAppVersionName?: () => string;
   openExternalUrl?: (url: string) => void;
   openAppSettings?: () => void;
-  downloadAndInstallApk?: (apkUrl: string, fileName?: string) => void;
+  downloadAndInstallApk?: (apkUrl: string, fileName?: string, sha256?: string) => void;
   cancelApkDownload?: () => void;
   installDownloadedApk?: () => void;
   deleteDownloadedApk?: () => void;

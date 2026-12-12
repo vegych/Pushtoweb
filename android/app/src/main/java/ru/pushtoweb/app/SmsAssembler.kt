@@ -17,6 +17,7 @@ object SmsAssembler {
         val sender: String,
         val textBuilder: StringBuilder,
         val operator: String,
+        val simSlot: Int?,
         var debounceJob: Job? = null
     )
 
@@ -24,7 +25,8 @@ object SmsAssembler {
         context: Context,
         sender: String,
         text: String,
-        operator: String
+        operator: String,
+        simSlot: Int? = null
     ) {
         val cleanSender = sender.trim().ifEmpty { "SMS" }
         synchronized(bufferMap) {
@@ -41,7 +43,8 @@ object SmsAssembler {
                     context = context.applicationContext,
                     sender = cleanSender,
                     textBuilder = StringBuilder(text),
-                    operator = operator
+                    operator = operator,
+                    simSlot = simSlot
                 )
                 bufferMap[cleanSender] = pending
                 pending.debounceJob = scope.launch {
@@ -60,21 +63,45 @@ object SmsAssembler {
         val fullText = pending.textBuilder.toString().trim()
         if (fullText.isEmpty()) return
 
-        // 1. Record in RecentMessageCache to prevent duplicate push from SMS apps
+        // Record in RecentMessageCache to prevent duplicate push from SMS apps
         RecentMessageCache.recordSentSms(pending.sender, fullText)
 
-        // 2. Ensure Telegram bot configuration is loaded
-        TelegramSender.ensureConfigLoaded(pending.context)
+        val payload = IncomingPayload(
+            type = "sms",
+            packageName = "com.android.sms",
+            appName = "SMS",
+            sender = pending.sender,
+            title = "",
+            text = fullText,
+            operator = pending.operator,
+            simSlot = pending.simSlot
+        )
+        val decision = FilterEngine.evaluate(pending.context, payload)
+        if (!decision.allowed) {
+            val log = LogStore.createEntry(
+                id = "log_${System.currentTimeMillis()}_${(1000..9999).random()}",
+                payload = payload,
+                appName = "SMS",
+                status = "blocked",
+                reason = decision.reason,
+                matchedRuleId = decision.matchedRule?.optString("id")
+            )
+            LogStore.add(pending.context, log)
+            return
+        }
 
-        // 3. Send the assembled SMS to Telegram
-        TelegramSender.forwardPayloadSync(
+        TelegramSender.enqueuePayload(
             context = pending.context,
             type = "sms",
             sender = pending.sender,
             text = fullText,
             appName = "SMS",
             packageName = "com.android.sms",
-            operator = pending.operator
+            operator = pending.operator,
+            simSlot = pending.simSlot,
+            otpCode = decision.otpCode,
+            matchedRuleId = decision.matchedRule?.optString("id"),
+            silent = decision.silent
         )
     }
 }

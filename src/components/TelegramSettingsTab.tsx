@@ -16,6 +16,7 @@ import {
 import { ForwardingSettings } from '../types';
 import { testBotToken, detectRecentChat, sendTelegramMessage, setBotMetadata, setBotProfilePhoto } from '../services/telegram';
 import { TelegramMessageBubble } from './TelegramMessageBubble';
+import { Language, tr } from '../utils/i18n';
 
 const DEFAULT_BOT_HEADER = '🔔 Пересылка SMS, кодов подтверждения и пуш-уведомлений Android';
 
@@ -23,17 +24,25 @@ interface TelegramSettingsTabProps {
   settings: ForwardingSettings;
   onUpdateSettings: (newSettings: ForwardingSettings) => void;
   onShowToast: (msg: string, type?: 'success' | 'error') => void;
+  lang: Language;
 }
 
 export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
   settings,
   onUpdateSettings,
   onShowToast,
+  lang,
 }) => {
   const [apiEndpoint, setApiEndpoint] = useState(settings.telegramApiEndpoint || 'https://api.telegram.org');
   const [botToken, setBotToken] = useState(settings.telegramBotToken);
   const [chatId, setChatId] = useState(settings.telegramChatId);
   const [apiKey, setApiKey] = useState(settings.gatewayApiKey);
+  const [proxyEnabled, setProxyEnabled] = useState(settings.telegramProxyEnabled ?? false);
+  const [proxyType, setProxyType] = useState<'http' | 'socks'>(settings.telegramProxyType ?? 'http');
+  const [proxyHost, setProxyHost] = useState(settings.telegramProxyHost ?? '');
+  const [proxyPort, setProxyPort] = useState(String(settings.telegramProxyPort ?? 1080));
+  const [proxyUsername, setProxyUsername] = useState(settings.telegramProxyUsername ?? '');
+  const [proxyPassword, setProxyPassword] = useState(settings.telegramProxyPassword ?? '');
   const [isVerifyingToken, setIsVerifyingToken] = useState(false);
   const [verifiedBotName, setVerifiedBotName] = useState<string | null>(null);
   const [isDetectingChat, setIsDetectingChat] = useState(false);
@@ -42,7 +51,26 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
   const [copiedApiUrl, setCopiedApiUrl] = useState(false);
   const [isSettingUpBot, setIsSettingUpBot] = useState(false);
   const [botSetupSuccess, setBotSetupSuccess] = useState<string | null>(null);
+  const [tokenTestStatus, setTokenTestStatus] = useState<{ success: boolean; message: string } | null>(null);
+  const [messageTestStatus, setMessageTestStatus] = useState<{ success: boolean; message: string } | null>(null);
   const avatarTimestamp = React.useMemo(() => Date.now(), []);
+  const isNativeAndroid = typeof window !== 'undefined' && Boolean(window.AndroidBridge?.isNativeApp?.());
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    (window as any).__onTelegramTokenResult = (success: boolean, message: string) => {
+      setTokenTestStatus({ success, message });
+      onShowToast(message, success ? 'success' : 'error');
+    };
+    (window as any).__onTelegramMessageResult = (success: boolean, message: string) => {
+      setMessageTestStatus({ success, message });
+      onShowToast(message, success ? 'success' : 'error');
+    };
+    return () => {
+      delete (window as any).__onTelegramTokenResult;
+      delete (window as any).__onTelegramMessageResult;
+    };
+  }, [onShowToast]);
 
   const webhookUrl = `${window.location.origin}/api/forward?key=${apiKey}`;
   const cleanEndpoint = (apiEndpoint || 'https://api.telegram.org').replace(/\/+$/, '');
@@ -57,24 +85,40 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
       telegramBotToken: botToken.trim(),
       telegramChatId: chatId.trim(),
       gatewayApiKey: apiKey.trim(),
+      telegramProxyEnabled: proxyEnabled,
+      telegramProxyType: proxyType,
+      telegramProxyHost: proxyHost.trim(),
+      telegramProxyPort: Math.max(1, Math.min(65535, Number(proxyPort) || 1080)),
+      telegramProxyUsername: proxyUsername.trim(),
+      telegramProxyPassword: proxyPassword,
     });
-    onShowToast('Настройки API Telegram чата сохранены', 'success');
+    onShowToast(tr(lang, 'Настройки API Telegram чата сохранены', 'Telegram API settings saved'), 'success');
   };
 
   const handleTestToken = async () => {
     if (!botToken.trim()) {
-      onShowToast('Введите токен бота', 'error');
+      onShowToast(tr(lang, 'Введите токен бота', 'Enter the bot token'), 'error');
+      return;
+    }
+    if (isNativeAndroid && window.AndroidBridge?.testTelegramToken) {
+      handleSaveApiSettings();
+      setTokenTestStatus({ success: true, message: tr(lang, 'Проверка запущена…', 'Checking…') });
+      window.AndroidBridge.testTelegramToken();
       return;
     }
     setIsVerifyingToken(true);
     setVerifiedBotName(null);
+    setTokenTestStatus(null);
     try {
       const res = await testBotToken(botToken, apiEndpoint);
       if (res.success && res.bot) {
         setVerifiedBotName(`@${res.bot.username} (${res.bot.first_name})`);
+        setTokenTestStatus({ success: true, message: `Токен верный: @${res.bot.username}` });
         onShowToast(`Токен верный! Бот: @${res.bot.username}`, 'success');
       } else {
-        onShowToast(res.error || 'Неверный токен или недоступен API эндпоинт', 'error');
+        const message = res.error || 'Неверный токен или недоступен API эндпоинт';
+        setTokenTestStatus({ success: false, message });
+        onShowToast(message, 'error');
       }
     } finally {
       setIsVerifyingToken(false);
@@ -109,21 +153,30 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
 
   const handleSendTestMessage = async () => {
     if (!botToken.trim() || !chatId.trim()) {
-      onShowToast('Укажите токен бота и Chat ID', 'error');
+      onShowToast(tr(lang, 'Укажите токен бота и Chat ID', 'Enter the bot token and Chat ID'), 'error');
+      return;
+    }
+    if (isNativeAndroid && window.AndroidBridge?.sendTestTelegram) {
+      handleSaveApiSettings();
+      setMessageTestStatus({ success: true, message: tr(lang, 'Отправка через Android…', 'Sending via Android…') });
+      window.AndroidBridge.sendTestTelegram();
       return;
     }
     setIsSendingTest(true);
+    setMessageTestStatus(null);
     try {
       const opName = settings.sim1OperatorName || 'МТС';
       const timeStr = new Date().toLocaleTimeString('ru-RU');
       const testText = `🤖 <b>Тестовое сообщение от SMS Forwarder</b>\n\nAPI чата в Telegram настроен успешно!\n\n🔑 Проверочный код: <code>9842</code>\n\n<pre>📶 ${opName}  ·  ⏰ ${timeStr}</pre>`;
       const res = await sendTelegramMessage(botToken, chatId, testText, false, apiEndpoint);
       if (res.success) {
+        setMessageTestStatus({ success: true, message: tr(lang, 'Тестовое сообщение доставлено в Telegram', 'Test message delivered to Telegram') });
         onShowToast('Тестовое сообщение успешно доставлено в Telegram!', 'success');
       } else {
         const errHint = res.error?.includes('chat not found')
           ? 'Bad Request: chat not found (Обязательно откройте бота в Telegram и нажмите /start!)'
           : res.error;
+        setMessageTestStatus({ success: false, message: errHint || 'Ошибка отправки' });
         onShowToast(`Ошибка отправки: ${errHint}`, 'error');
       }
     } finally {
@@ -283,6 +336,98 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
               />
             </div>
 
+            {/* Proxy */}
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <span>
+                  <span className="block text-xs font-semibold text-slate-200">
+                    {tr(lang, 'Прокси для Telegram', 'Telegram proxy')}
+                  </span>
+                  <span className="block text-[11px] text-slate-400 mt-0.5">
+                    {tr(
+                      lang,
+                      'HTTP или SOCKS5-прокси для запросов к Bot API. Применяется в Android-приложении.',
+                      'HTTP or SOCKS5 proxy for Bot API requests. Used by the Android app.'
+                    )}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={proxyEnabled}
+                  onChange={(event) => setProxyEnabled(event.target.checked)}
+                  className="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-sky-500 w-4 h-4"
+                />
+              </label>
+
+              {proxyEnabled && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label className="text-xs">
+                    <span className="block font-semibold text-slate-300 mb-1">{tr(lang, 'Тип', 'Type')}</span>
+                    <select
+                      value={proxyType}
+                      onChange={(event) => setProxyType(event.target.value as 'http' | 'socks')}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs"
+                    >
+                      <option value="http">HTTP</option>
+                      <option value="socks">SOCKS5</option>
+                    </select>
+                  </label>
+                  <label className="text-xs">
+                    <span className="block font-semibold text-slate-300 mb-1">{tr(lang, 'Порт', 'Port')}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={proxyPort}
+                      onChange={(event) => setProxyPort(event.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs font-mono"
+                    />
+                  </label>
+                  <label className="text-xs sm:col-span-2">
+                    <span className="block font-semibold text-slate-300 mb-1">{tr(lang, 'Хост', 'Host')}</span>
+                    <input
+                      type="text"
+                      value={proxyHost}
+                      onChange={(event) => setProxyHost(event.target.value)}
+                      placeholder="127.0.0.1"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs font-mono"
+                    />
+                  </label>
+                  <label className="text-xs">
+                    <span className="block font-semibold text-slate-300 mb-1">{tr(lang, 'Логин (опционально)', 'Username (optional)')}</span>
+                    <input
+                      type="text"
+                      value={proxyUsername}
+                      onChange={(event) => setProxyUsername(event.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs"
+                    />
+                  </label>
+                  <label className="text-xs">
+                    <span className="block font-semibold text-slate-300 mb-1">{tr(lang, 'Пароль', 'Password')}</span>
+                    <input
+                      type="password"
+                      value={proxyPassword}
+                      onChange={(event) => setProxyPassword(event.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs"
+                    />
+                  </label>
+                  <div className="sm:col-span-2 flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleTestToken}
+                      disabled={!botToken.trim() || isVerifyingToken}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-xs font-medium border border-slate-700"
+                    >
+                      {tr(lang, 'Проверить прокси', 'Test proxy')}
+                    </button>
+                    <span className="text-[11px] text-slate-400">
+                      {tr(lang, 'Проверяет getMe через прокси и сохранённый токен.', 'Checks getMe through the proxy and saved token.')}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* 2. Bot Token */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
@@ -313,6 +458,19 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   {isVerifyingToken ? 'Проверка...' : 'Проверить токен'}
                 </button>
               </div>
+              {tokenTestStatus && (
+                <p
+                  role={tokenTestStatus.success ? 'status' : 'alert'}
+                  className={`text-[11px] rounded-lg px-2.5 py-1.5 border flex items-center gap-1.5 ${
+                    tokenTestStatus.success
+                      ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/30'
+                      : 'text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/30'
+                  }`}
+                >
+                  {tokenTestStatus.success ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                  {tokenTestStatus.message}
+                </p>
+              )}
             </div>
 
             {/* 3. Chat ID */}
@@ -385,6 +543,19 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                 <span>{isSendingTest ? 'Отправка...' : 'Отправить тест в чат'}</span>
               </button>
             </div>
+            {messageTestStatus && (
+              <p
+                role={messageTestStatus.success ? 'status' : 'alert'}
+                className={`text-[11px] rounded-lg px-2.5 py-1.5 border flex items-center gap-1.5 ${
+                  messageTestStatus.success
+                    ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/30'
+                    : 'text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/30'
+                }`}
+              >
+                {messageTestStatus.success ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                {messageTestStatus.message}
+              </p>
+            )}
           </div>
 
           {/* SECTION: АВАТАРКА И ШАПКА БОТА */}

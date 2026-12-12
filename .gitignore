@@ -6,3 +6,21 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Signing material and local server state
+*.jks
+*.p12
+*.keystore
+data/
+android/app/release.*
+
+
+android/local.properties
+android/.gradle/
+
+
+# Local build artifacts and private reports
+PushToWeb-*.apk
+PushToWeb-*.apk.sha256
+TEST_REPORT_*.md
+

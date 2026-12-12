@@ -32,6 +32,7 @@ export function saveSettings(settings: ForwardingSettings): void {
     // Also sync to backend API if available
     fetch('/api/settings', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(settings),
     }).catch(() => {
@@ -73,6 +74,7 @@ export function saveRules(rules: AppFilterRule[]): void {
     // Also sync to backend API if available
     fetch('/api/rules', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(rules),
     }).catch(() => {});

@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.util.Log
+import android.view.View
 import android.webkit.ConsoleMessage
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -21,6 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
+import java.security.MessageDigest
 
 class MainActivity : AppCompatActivity() {
 
@@ -30,10 +33,12 @@ class MainActivity : AppCompatActivity() {
 
     private var downloadThread: Thread? = null
     private var pendingApkFile: java.io.File? = null
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
     companion object {
         private const val REQUEST_CODE_CREATE_FILE = 2001
         private const val REQUEST_CODE_INSTALL_PERM = 2002
+        private const val REQUEST_CODE_FILE_CHOOSER = 2003
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -54,16 +59,17 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         webView = WebView(this).apply {
+            overScrollMode = View.OVER_SCROLL_NEVER
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 databaseEnabled = true
-                allowFileAccess = true
-                allowContentAccess = true
-                allowFileAccessFromFileURLs = true
-                allowUniversalAccessFromFileURLs = true
+                allowFileAccess = false
+                allowContentAccess = false
+                allowFileAccessFromFileURLs = false
+                allowUniversalAccessFromFileURLs = false
                 cacheMode = WebSettings.LOAD_DEFAULT
-                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
@@ -109,6 +115,30 @@ class MainActivity : AppCompatActivity() {
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
                     Log.d("PushToWebJS", "${consoleMessage?.message()} -- From line ${consoleMessage?.lineNumber()} of ${consoleMessage?.sourceId()}")
                     return true
+                }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    fileChooserCallback?.onReceiveValue(null)
+                    fileChooserCallback = filePathCallback
+                    val intent = try {
+                        fileChooserParams?.createIntent()
+                    } catch (e: Exception) {
+                        null
+                    } ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                    }
+                    return try {
+                        startActivityForResult(intent, REQUEST_CODE_FILE_CHOOSER)
+                        true
+                    } catch (e: Exception) {
+                        fileChooserCallback = null
+                        false
+                    }
                 }
             }
             addJavascriptInterface(AndroidBridge(this@MainActivity), "AndroidBridge")
@@ -159,7 +189,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun downloadAndInstallApk(apkUrl: String, customFileName: String?) {
+    fun downloadAndInstallApk(apkUrl: String, customFileName: String?, expectedSha256: String?) {
         downloadThread?.interrupt()
 
         val fileName = if (!customFileName.isNullOrEmpty() && customFileName.endsWith(".apk")) {
@@ -192,6 +222,9 @@ class MainActivity : AppCompatActivity() {
                 var currentUrl = apkUrl
                 var redirects = 0
                 while (redirects < 5) {
+                    if (!isTrustedApkUrl(currentUrl)) {
+                        throw Exception("Загрузка обновлений разрешена только с GitHub")
+                    }
                     val urlObj = java.net.URL(currentUrl)
                     connection = (urlObj.openConnection() as java.net.HttpURLConnection).apply {
                         instanceFollowRedirects = false
@@ -214,11 +247,20 @@ class MainActivity : AppCompatActivity() {
                     break
                 }
 
+                if (!isTrustedApkUrl(currentUrl)) {
+                    throw Exception("Недоверенный адрес загрузки APK")
+                }
+
                 if (connection?.responseCode != java.net.HttpURLConnection.HTTP_OK) {
                     throw Exception("HTTP ошибка сервера: ${connection?.responseCode} ${connection?.responseMessage}")
                 }
 
                 val fileLength = connection.contentLength
+                if (fileLength > 150L * 1024 * 1024) {
+                    throw Exception("Файл обновления слишком большой")
+                }
+
+                val digest = MessageDigest.getInstance("SHA-256")
                 input = connection.inputStream
                 output = java.io.FileOutputStream(downloadedFile)
 
@@ -234,6 +276,7 @@ class MainActivity : AppCompatActivity() {
                         return@Thread
                     }
                     total += count.toLong()
+                    digest.update(data, 0, count)
                     output.write(data, 0, count)
 
                     val now = System.currentTimeMillis()
@@ -245,7 +288,19 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 output.flush()
-                notifyDownloadProgress(100, total, "Загрузка завершена")
+                output.close()
+                output = null
+
+                if (!expectedSha256.isNullOrBlank()) {
+                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (!actual.equals(expectedSha256.trim(), ignoreCase = true)) {
+                        downloadedFile.delete()
+                        notifyDownloadFailed("Контрольная сумма APK не совпадает. Обновление отменено.")
+                        return@Thread
+                    }
+                }
+
+                notifyDownloadProgress(100, total, "Загрузка завершена. Проверка подписи...")
 
                 // Launch package installer
                 runOnUiThread {
@@ -267,6 +322,17 @@ class MainActivity : AppCompatActivity() {
                 connection?.disconnect()
             }
         }.apply { start() }
+    }
+
+    private fun isTrustedApkUrl(rawUrl: String): Boolean {
+        return try {
+            val uri = Uri.parse(rawUrl)
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host?.lowercase() ?: return false
+            scheme == "https" && (host == "github.com" || host.endsWith(".githubusercontent.com"))
+        } catch (e: Exception) {
+            false
+        }
     }
 
     fun cancelApkDownload() {
@@ -293,6 +359,36 @@ class MainActivity : AppCompatActivity() {
                 null
             )
             Toast.makeText(this, "Ошибка скачивания: $error", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun notifyTelegramTokenResult(success: Boolean, message: String) {
+        runOnUiThread {
+            val safe = org.json.JSONObject.quote(message)
+            webView.evaluateJavascript(
+                "if (window.__onTelegramTokenResult) window.__onTelegramTokenResult($success, $safe);",
+                null
+            )
+        }
+    }
+
+    fun notifyTelegramMessageResult(success: Boolean, message: String) {
+        runOnUiThread {
+            val safe = org.json.JSONObject.quote(message)
+            webView.evaluateJavascript(
+                "if (window.__onTelegramMessageResult) window.__onTelegramMessageResult($success, $safe);",
+                null
+            )
+        }
+    }
+
+    fun notifySmtpTestResult(success: Boolean, message: String) {
+        runOnUiThread {
+            val safe = org.json.JSONObject.quote(message)
+            webView.evaluateJavascript(
+                "if (window.__onSmtpTestResult) window.__onSmtpTestResult($success, $safe);",
+                null
+            )
         }
     }
 
@@ -368,6 +464,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CODE_FILE_CHOOSER) {
+            val callback = fileChooserCallback
+            fileChooserCallback = null
+            if (callback == null) return
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            callback.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+            return
+        }
         if (requestCode == REQUEST_CODE_CREATE_FILE && resultCode == RESULT_OK) {
             data?.data?.let { uri ->
                 val content = pendingBackupJson

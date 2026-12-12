@@ -1,22 +1,17 @@
 import React from 'react';
 import { 
   X, 
-  BarChart3, 
-  Sliders, 
-  Globe, 
-  FileText, 
-  ClipboardList, 
   Send, 
   MessageSquareText,
   Copy, 
   Check, 
-  Settings as SettingsIcon,
   Sparkles
 } from 'lucide-react';
 import { ActiveTab } from './Header';
 import { ForwardingSettings, AppFilterRule } from '../types';
 import { Language, translations } from '../utils/i18n';
 import { getInstalledVersion } from '../utils/version';
+import { buildNavItems } from './navItems';
 
 interface SidebarDrawerProps {
   isOpen: boolean;
@@ -53,10 +48,17 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
 }) => {
   const t = translations[lang];
   const [copiedUrl, setCopiedUrl] = React.useState(false);
+  const closeButtonRef = React.useRef<HTMLButtonElement>(null);
   const webhookUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/api/forward?key=${settings.gatewayApiKey}`;
 
   const enabledAppsCount = rules.filter((r) => r.enabled).length;
   const isBotConfigured = Boolean(settings.telegramBotToken && settings.telegramChatId);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      window.setTimeout(() => closeButtonRef.current?.focus(), 0);
+    }
+  }, [isOpen]);
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -66,59 +68,14 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
     onShowToast(lang === 'ru' ? 'Webhook URL скопирован в буфер' : 'Webhook URL copied to clipboard', 'success');
   };
 
-  const navItems: {
-    id: ActiveTab;
-    label: string;
-    description: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: string;
-    badgeColor?: string;
-  }[] = [
-    {
-      id: 'dashboard',
-      label: t.tabDashboard,
-      description: lang === 'ru' ? 'Общая сводка, метрики пересылки' : 'Overview & delivery metrics',
-      icon: BarChart3,
-    },
-    {
-      id: 'filters',
-      label: t.tabFilters,
-      description: lang === 'ru' ? 'Выбор приложений и правила' : 'App selection & anti-spam rules',
-      icon: Sliders,
-      badge: `${enabledAppsCount} / ${rules.length}`,
-      badgeColor: 'dark:text-sky-300 text-sky-700 dark:bg-sky-950/80 bg-sky-100 dark:border-sky-800/60 border-sky-300',
-    },
-    {
-      id: 'telegram',
-      label: t.tabTelegram,
-      description: lang === 'ru' ? 'API чата, токен, Webhook' : 'Chat API, bot token & webhook',
-      icon: Globe,
-      badge: isBotConfigured ? (lang === 'ru' ? 'Подключен' : 'Connected') : (lang === 'ru' ? 'Не настроен' : 'Not set'),
-      badgeColor: isBotConfigured
-        ? 'dark:text-emerald-400 text-emerald-700 dark:bg-emerald-950/80 bg-emerald-100 dark:border-emerald-800/60 border-emerald-300'
-        : 'dark:text-amber-400 text-amber-700 dark:bg-amber-950/80 bg-amber-100 dark:border-amber-800/60 border-amber-300',
-    },
-    {
-      id: 'templates',
-      label: t.tabTemplates,
-      description: lang === 'ru' ? 'Формат SMS, пушей и операторов' : 'SMS, push and carrier styles',
-      icon: FileText,
-    },
-    {
-      id: 'logs',
-      label: t.tabLogs,
-      description: lang === 'ru' ? 'История всех SMS и пушей' : 'History of all forwarded events',
-      icon: ClipboardList,
-      badge: `${logsCount}`,
-      badgeColor: 'dark:text-slate-300 text-slate-700 dark:bg-slate-800 bg-slate-200 dark:border-slate-700 border-slate-300',
-    },
-    {
-      id: 'settings',
-      label: t.tabSettings,
-      description: lang === 'ru' ? 'Параметры фоновой работы Android и бэкап' : 'Android background operation & backup',
-      icon: SettingsIcon,
-    },
-  ];
+  const navItems = buildNavItems({
+    lang,
+    enabledAppsCount,
+    totalRules: rules.length,
+    logsCount,
+    isBotConfigured,
+    smtpEnabled: settings.smtpEnabled,
+  });
 
   return (
     <>
@@ -132,6 +89,11 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
 
       {/* Drawer Panel */}
       <aside
+        role="dialog"
+        aria-modal={isOpen ? 'true' : undefined}
+        aria-label={t.sections}
+        aria-hidden={!isOpen}
+        {...(!isOpen ? { inert: true } : {})}
         className={`fixed top-0 left-0 bottom-0 z-50 w-80 max-w-[85vw] dark:bg-slate-900 bg-white border-r dark:border-slate-800 border-slate-200 shadow-2xl flex flex-col justify-between transform transition-transform duration-300 ease-out ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
@@ -153,11 +115,12 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({
           </div>
 
           <button
+            ref={closeButtonRef}
             onClick={onClose}
-            className="p-1.5 rounded-lg dark:text-slate-400 text-slate-500 hover:dark:text-white hover:text-slate-900 dark:hover:bg-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-            title="Закрыть меню"
+            aria-label={lang === 'ru' ? 'Закрыть меню' : 'Close menu'}
+            className="tap-target p-1.5 rounded-lg dark:text-slate-400 text-slate-500 hover:dark:text-white hover:text-slate-900 dark:hover:bg-slate-800 hover:bg-slate-100 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 

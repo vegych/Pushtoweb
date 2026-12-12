@@ -3,7 +3,7 @@ import { Menu, CheckCircle2, AlertTriangle, Sparkles } from 'lucide-react';
 import { ForwardingSettings } from '../types';
 import { Language, translations } from '../utils/i18n';
 
-export type ActiveTab = 'dashboard' | 'filters' | 'telegram' | 'templates' | 'logs' | 'settings';
+export type ActiveTab = 'dashboard' | 'filters' | 'telegram' | 'smtp' | 'templates' | 'logs' | 'settings';
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -34,6 +34,7 @@ export const Header: React.FC<HeaderProps> = ({
     dashboard: t.tabDashboard,
     filters: t.tabFilters,
     telegram: t.tabTelegram,
+    smtp: t.tabSmtp,
     templates: t.tabTemplates,
     logs: t.tabLogs,
     settings: t.tabSettings,
@@ -46,16 +47,17 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2.5 sm:gap-3">
           <button
             onClick={onOpenMenu}
-            className="p-2 rounded-xl dark:bg-slate-900 bg-slate-100 hover:dark:bg-slate-800 hover:bg-slate-200 border dark:border-slate-800 border-slate-200 dark:text-slate-200 text-slate-700 hover:dark:text-white hover:text-slate-900 transition-colors flex items-center gap-2 cursor-pointer shadow-sm active:scale-95"
-            title={t.menu}
+            aria-label={t.menu}
+            className="tap-target p-2 rounded-xl dark:bg-slate-900 bg-slate-100 hover:dark:bg-slate-800 hover:bg-slate-200 border dark:border-slate-800 border-slate-200 dark:text-slate-200 text-slate-700 hover:dark:text-white hover:text-slate-900 transition-colors flex items-center gap-2 shadow-sm active:scale-95 lg:hidden"
           >
-            <Menu className="w-5 h-5 text-sky-500" />
+            <Menu className="w-5 h-5 text-sky-500" aria-hidden="true" />
             <span className="hidden sm:inline text-xs font-semibold">{t.menu}</span>
           </button>
 
           <button
             onClick={() => onTabChange('dashboard')}
-            className="text-left font-bold text-base sm:text-lg tracking-tight dark:text-white text-slate-900 hover:text-sky-500 dark:hover:text-sky-400 transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5"
+            aria-label="PushToWeb — Dashboard"
+            className="text-left font-bold text-base sm:text-lg tracking-tight dark:text-white text-slate-900 hover:text-sky-500 dark:hover:text-sky-400 transition-colors whitespace-nowrap flex items-center"
           >
             <span className="text-sky-500">Push</span><span>ToWeb</span>
           </button>
@@ -72,27 +74,29 @@ export const Header: React.FC<HeaderProps> = ({
           {hasUpdate && onOpenUpdateModal && (
             <button
               onClick={onOpenUpdateModal}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 font-semibold text-[11px] sm:text-xs transition-all cursor-pointer active:scale-95 shadow-sm shadow-emerald-500/10 animate-pulse"
+              className="flex items-center gap-1.5 px-2 py-1.5 sm:px-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 font-semibold text-[11px] sm:text-xs transition-colors shadow-sm shadow-emerald-500/10"
               title={lang === 'ru' ? `Доступно обновление v${updateVersion || ''}` : `Update v${updateVersion || ''} available`}
+              aria-label={lang === 'ru' ? `Доступно обновление v${updateVersion || ''}` : `Update v${updateVersion || ''} available`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>{lang === 'ru' ? `Обновление v${updateVersion}` : `Update v${updateVersion}`}</span>
+              <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{lang === 'ru' ? `Обновление v${updateVersion}` : `Update v${updateVersion}`}</span>
             </button>
           )}
 
           {isConfigured ? (
             <span className="flex items-center gap-1.5 dark:text-emerald-400 text-emerald-600 font-medium text-[11px] sm:text-xs">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">{t.connected}</span>
               <span className="sm:hidden">Telegram</span>
             </span>
           ) : (
             <button
               onClick={() => onTabChange('telegram')}
-              className="flex items-center gap-1.5 dark:text-amber-400 text-amber-600 hover:underline cursor-pointer font-medium text-[11px] sm:text-xs"
+              className="flex items-center gap-1.5 dark:text-amber-400 text-amber-600 hover:underline font-medium text-[11px] sm:text-xs"
             >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.notConfigured}</span>
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{t.notConfigured}</span>
+              <span className="sm:hidden">{lang === 'ru' ? 'Настроить' : 'Set up'}</span>
             </button>
           )}
         </div>

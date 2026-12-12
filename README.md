@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.0.12--stable-0284c7.svg?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-v1.4.6-0284c7.svg?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/platform-Android%208.0--15%20%7C%20Web%20%7C%20Docker-10b981.svg?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/telegram-Bot%20API%207.0+-0ea5e9.svg?style=flat-square" alt="Telegram Bot API" />
   <img src="https://img.shields.io/badge/privacy-100%25%20Zero--Telemetry-8b5cf6.svg?style=flat-square" alt="Privacy" />

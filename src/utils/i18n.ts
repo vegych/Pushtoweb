@@ -3,6 +3,10 @@ export type Language = 'ru' | 'en';
 export type ThemeMode = 'auto' | 'dark' | 'light';
 export type Theme = 'dark' | 'light';
 
+export function tr(lang: Language, ru: string, en: string): string {
+  return lang === 'ru' ? ru : en;
+}
+
 export function detectSystemLanguage(): Language {
   if (typeof navigator === 'undefined') return 'ru';
   const lang = (navigator.language || (navigator.languages && navigator.languages[0]) || '').toLowerCase();
@@ -34,6 +38,7 @@ export const translations = {
     tabDashboard: 'Главная',
     tabFilters: 'Фильтр приложений',
     tabTelegram: 'Телеграм и шлюз',
+    tabSmtp: 'SMTP / Email',
     tabTemplates: 'Шаблоны сообщений',
     tabLogs: 'Журнал пересылки',
     tabSetup: 'Инструкция Android',
@@ -183,6 +188,7 @@ export const translations = {
     tabDashboard: 'Dashboard',
     tabFilters: 'App Filters',
     tabTelegram: 'Telegram & Gateway',
+    tabSmtp: 'SMTP / Email',
     tabTemplates: 'Message Templates',
     tabLogs: 'Forwarding Logs',
     tabSetup: 'Android Setup',

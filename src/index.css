@@ -4,12 +4,18 @@
 
 @layer base {
   html {
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
+    overscroll-behavior-y: none;
   }
 
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     transition: background-color 0.25s ease, color 0.25s ease;
+    overscroll-behavior-y: none;
+  }
+
+  #root {
+    overscroll-behavior-y: none;
   }
 
   code, pre, .font-mono {
@@ -17,7 +23,128 @@
   }
 
   button {
-    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  }
+
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #38bdf8 !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.2);
+  }
+
+  ::selection {
+    background: rgba(14, 165, 233, 0.25);
+  }
+}
+
+/* Keep icon-only controls comfortable on touch devices. Do not set display
+   here: it would override responsive `lg:hidden` and similar utilities. */
+.tap-target {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Light theme bridge for legacy components that only declare dark surfaces.
+   New code should use semantic light/dark classes instead of these overrides. */
+.light body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+.light .bg-slate-950,
+.light .bg-slate-950\/80,
+.light .bg-slate-950\/70,
+.light .bg-slate-950\/60,
+.light .bg-slate-950\/40 {
+  background-color: #f8fafc;
+}
+
+.light .bg-slate-900,
+.light .bg-slate-900\/90,
+.light .bg-slate-900\/80,
+.light .bg-slate-900\/70,
+.light .bg-slate-900\/60 {
+  background-color: #ffffff;
+}
+
+.light .bg-slate-800,
+.light .bg-slate-800\/80,
+.light .bg-slate-800\/60,
+.light .bg-slate-800\/40 {
+  background-color: #f1f5f9;
+}
+
+.light .bg-slate-700 {
+  background-color: #e2e8f0;
+}
+
+.light .text-white,
+.light .text-slate-100 {
+  color: #0f172a;
+}
+
+.light .text-slate-200 {
+  color: #1e293b;
+}
+
+.light .text-slate-300 {
+  color: #334155;
+}
+
+.light .text-slate-400 {
+  color: #64748b;
+}
+
+.light .text-slate-500 {
+  color: #475569;
+}
+
+.light .text-slate-600 {
+  color: #334155;
+}
+
+.light .border-slate-900,
+.light .border-slate-800,
+.light .border-slate-800\/80,
+.light .border-slate-700,
+.light .border-slate-700\/50,
+.light .border-slate-700\/40 {
+  border-color: #e2e8f0;
+}
+
+.light .divide-slate-800 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0;
+}
+
+.light .hover\:bg-slate-800:hover,
+.light .hover\:bg-slate-700:hover {
+  background-color: #e2e8f0;
+}
+
+.light .hover\:text-white:hover,
+.light .hover\:text-slate-200:hover {
+  color: #0f172a;
+}
+
+.light .placeholder\:text-slate-500::placeholder {
+  color: #64748b;
+}
+
+.light .shadow-inner {
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

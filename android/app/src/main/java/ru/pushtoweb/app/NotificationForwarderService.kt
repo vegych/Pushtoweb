@@ -25,21 +25,25 @@ class NotificationForwarderService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
-        TelegramSender.ensureConfigLoaded(applicationContext)
+        val config = SettingsStore.load(applicationContext)
 
         // Skip internal app notifications
         if (sbn.packageName == packageName) return
+        if (!config.serviceRunning || !config.forwardPushEnabled) return
 
-        // Skip ongoing notifications (e.g. background service, active calls, media players)
-        if (sbn.isOngoing) {
+        // Skip ongoing notifications only when the user has not disabled the filter.
+        if (sbn.isOngoing && config.ignoreOngoing) {
             Log.d("NotificationForwarder", "Skipping ongoing notification from ${sbn.packageName}")
             return
         }
 
         val flags = sbn.notification.flags
-        if ((flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
-            (flags and Notification.FLAG_FOREGROUND_SERVICE) != 0 ||
-            (flags and Notification.FLAG_NO_CLEAR) != 0) {
+        if (config.ignoreOngoing && (
+                (flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
+                    (flags and Notification.FLAG_FOREGROUND_SERVICE) != 0 ||
+                    (flags and Notification.FLAG_NO_CLEAR) != 0
+                )
+        ) {
             Log.d("NotificationForwarder", "Skipping flag-ongoing/foreground notification from ${sbn.packageName}")
             return
         }
@@ -47,17 +51,11 @@ class NotificationForwarderService : NotificationListenerService() {
         val category = sbn.notification.category
         if (category == Notification.CATEGORY_SERVICE ||
             category == Notification.CATEGORY_PROGRESS ||
-            category == Notification.CATEGORY_SYSTEM) {
+            category == Notification.CATEGORY_SYSTEM
+        ) {
             Log.d("NotificationForwarder", "Skipping service/system category: $category")
             return
         }
-
-        // Check if service running and push forwarding is enabled
-        val prefs = applicationContext.getSharedPreferences("forwarder_service_prefs", Context.MODE_PRIVATE)
-        val serviceRunning = prefs.getBoolean("key_service_running", false)
-        val pushEnabled = prefs.getBoolean("key_push_enabled", true)
-        val smsEnabled = prefs.getBoolean("key_sms_enabled", true)
-        if (!serviceRunning || !pushEnabled) return
 
         val extras = sbn.notification.extras ?: return
         val title = (extras.getCharSequence(Notification.EXTRA_TITLE)
@@ -72,7 +70,8 @@ class NotificationForwarderService : NotificationListenerService() {
         if (combinedText.contains("работает в фоновом режиме") ||
             combinedText.contains("выполняется в фоновом режиме") ||
             combinedText.contains("running in the background") ||
-            combinedText.contains("background activity")) {
+            combinedText.contains("background activity")
+        ) {
             Log.d("NotificationForwarder", "Skipping background service notice from ${sbn.packageName}")
             return
         }
@@ -88,7 +87,7 @@ class NotificationForwarderService : NotificationListenerService() {
         val appPackage = sbn.packageName ?: ""
 
         // Skip notifications from SMS apps if SMS forwarding is active and this sender sent a recent SMS
-        if (smsEnabled) {
+        if (config.forwardSmsEnabled) {
             val defaultSmsPkg = try {
                 android.provider.Telephony.Sms.getDefaultSmsPackage(applicationContext)
             } catch (e: Exception) {
@@ -105,72 +104,6 @@ class NotificationForwarderService : NotificationListenerService() {
             }
         }
 
-        // Check app filter rules
-        val rulesPrefs = applicationContext.getSharedPreferences("pushtoweb_rules", Context.MODE_PRIVATE)
-        val rulesJsonStr = rulesPrefs.getString("key_app_rules_json", null)
-
-        if (!rulesJsonStr.isNullOrEmpty()) {
-            try {
-                val jsonArray = org.json.JSONArray(rulesJsonStr)
-                var matchedRule: org.json.JSONObject? = null
-
-                for (i in 0 until jsonArray.length()) {
-                    val item = jsonArray.optJSONObject(i) ?: continue
-                    val pkg = item.optString("packageName", "")
-                    if (pkg.equals(appPackage, ignoreCase = true)) {
-                        matchedRule = item
-                        break
-                    }
-                }
-
-                if (matchedRule != null) {
-                    val isEnabled = matchedRule.optBoolean("enabled", false)
-                    if (!isEnabled) {
-                        Log.d("NotificationForwarder", "App $appPackage is disabled in filter rules. Skipping.")
-                        return
-                    }
-
-                    // Check excludeKeywords
-                    val excludeArr = matchedRule.optJSONArray("excludeKeywords")
-                    if (excludeArr != null) {
-                        for (k in 0 until excludeArr.length()) {
-                            val kw = excludeArr.optString(k, "").trim()
-                            if (kw.isNotEmpty() && (title.contains(kw, ignoreCase = true) || notifContent.contains(kw, ignoreCase = true))) {
-                                Log.d("NotificationForwarder", "Notification matched exclude keyword '$kw'. Skipping.")
-                                return
-                            }
-                        }
-                    }
-
-                    // Check filterMode
-                    val filterMode = matchedRule.optString("filterMode", "all")
-                    if (filterMode == "keywords") {
-                        val kwArr = matchedRule.optJSONArray("keywords")
-                        var kwMatch = false
-                        if (kwArr != null) {
-                            for (k in 0 until kwArr.length()) {
-                                val kw = kwArr.optString(k, "").trim()
-                                if (kw.isNotEmpty() && (title.contains(kw, ignoreCase = true) || notifContent.contains(kw, ignoreCase = true))) {
-                                    kwMatch = true
-                                    break
-                                }
-                            }
-                        }
-                        if (!kwMatch) {
-                            Log.d("NotificationForwarder", "App $appPackage filterMode=keywords, but no keywords matched. Skipping.")
-                            return
-                        }
-                    }
-                } else {
-                    // App is NOT in the enabled app rules filter list
-                    Log.d("NotificationForwarder", "App $appPackage is not in enabled filter rules. Skipping.")
-                    return
-                }
-            } catch (e: Exception) {
-                Log.e("NotificationForwarder", "Error evaluating app filter rules JSON", e)
-            }
-        }
-
         val pm = applicationContext.packageManager
         val appName = try {
             val appInfo = pm.getApplicationInfo(appPackage, 0)
@@ -179,7 +112,7 @@ class NotificationForwarderService : NotificationListenerService() {
             appPackage
         }
 
-        val attachPhotosEnabled = prefs.getBoolean("key_attach_push_photos", true)
+        val attachPhotosEnabled = config.attachPushPhotos
 
         // Check if notification contains attached image/picture (e.g. BigPictureStyle)
         val imageBitmap: android.graphics.Bitmap? = if (attachPhotosEnabled) {
@@ -196,6 +129,9 @@ class NotificationForwarderService : NotificationListenerService() {
             }
         } else null
 
+        val tm = applicationContext.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+        val simOperatorName = tm?.networkOperatorName ?: ""
+
         // Process notification and extract only new delta messages
         val newMessages = NotificationDeduplicator.processNotification(sbn)
 
@@ -204,7 +140,32 @@ class NotificationForwarderService : NotificationListenerService() {
                 Log.d("NotificationForwarder", "Skipping new delta message matching recent SMS")
                 continue
             }
-            TelegramSender.forwardPayload(
+
+            val payload = IncomingPayload(
+                type = "notification",
+                packageName = appPackage,
+                appName = appName,
+                sender = title.ifEmpty { appName },
+                title = title,
+                text = msgText,
+                operator = simOperatorName,
+                isOngoing = sbn.isOngoing
+            )
+            val decision = FilterEngine.evaluate(applicationContext, payload)
+            if (!decision.allowed) {
+                val log = LogStore.createEntry(
+                    id = "log_${System.currentTimeMillis()}_${(1000..9999).random()}",
+                    payload = payload,
+                    appName = appName,
+                    status = "blocked",
+                    reason = decision.reason,
+                    matchedRuleId = decision.matchedRule?.optString("id")
+                )
+                LogStore.add(applicationContext, log)
+                continue
+            }
+
+            TelegramSender.enqueuePayload(
                 context = applicationContext,
                 type = "notification",
                 sender = title.ifEmpty { appName },
@@ -212,7 +173,11 @@ class NotificationForwarderService : NotificationListenerService() {
                 appName = appName,
                 packageName = appPackage,
                 title = title,
-                imageBitmap = imageBitmap
+                operator = simOperatorName,
+                imageBitmap = imageBitmap,
+                otpCode = decision.otpCode,
+                matchedRuleId = decision.matchedRule?.optString("id"),
+                silent = decision.silent
             )
         }
     }
