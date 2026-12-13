@@ -7,7 +7,7 @@
 ## 1. Общая информация о проекте
 
 - **Название:** PushToWeb (`pushtoweb`)
-- **Текущая версия:** `1.5.0`
+- **Текущая версия:** `1.5.1`
 - **Репозиторий GitHub:** `vegych/PushToWeb`
 - **Назначение:** Автономный шлюз и панель управления для пересылки входящих SMS и Push-уведомлений Android-устройства в Telegram (личный бот / группа / канал) и на кастомные Webhook-эндпоинты в реальном времени, с умным выделением 2FA/OTP-кодов и нулевой телеметрией.
 - **Язык интерфейса:** Русский (основной), Английский, Испанский, Немецкий, Французский, Португальский (BR), Турецкий и Китайский (упрощённый) (`src/utils/i18n.ts`, `src/utils/locales/*`, автоопределение по системе или выбор в настройках).
@@ -41,7 +41,7 @@
 ## 3. Структура ключевых файлов
 
 ```text
-├── package.json                     # Версия (1.5.0), зависимости, скрипты
+├── package.json                     # Версия (1.5.1), зависимости, скрипты
 ├── server.ts                        # Express API (/api/version, /api/forward, /api/settings, /api/rules, /api/logs, /api/telegram/*, /api/avatar/*, генератор ZIP)
 ├── CHANGELOG.md                     # История изменений (используется GitHub Actions для Release Notes!)
 ├── README.md                        # Документация проекта (EN / RU)
@@ -59,7 +59,7 @@
 │   │   ├── appScanner.ts            # Синхронизация установленных приложений с AndroidBridge.getInstalledApps()
 │   │   ├── filterEngine.ts          # Логика фильтрации, извлечения OTP, маскирования карт и рендера шаблонов (JS)
 │   │   ├── i18n.ts                  # Словарь переводов RU/EN
-│   │   └── version.ts               # CURRENT_VERSION = '1.5.0', проверка обновлений через GitHub Releases API + fallback /api/version
+│   │   └── version.ts               # CURRENT_VERSION = '1.5.1', проверка обновлений через GitHub Releases API + fallback /api/version
 │   └── components/
 │       ├── Header.tsx               # Верхняя панель, кнопка меню, бейдж доступного обновления, статус Telegram
 │       ├── SidebarDrawer.tsx        # Выдвижное боковое меню (вкладки, тест Telegram, отображение версии)
@@ -77,7 +77,7 @@
     ├── AndroidManifest.xml          # Разрешения (RECEIVE_SMS, READ_SMS, BIND_NOTIFICATION_LISTENER_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, REQUEST_INSTALL_PACKAGES, QUERY_ALL_PACKAGES)
     ├── assets/web/                  # Скомпилированный frontend (`dist/*`), упакованный внутрь APK
     └── java/ru/pushtoweb/app/
-        ├── Config.kt                # Константы (APP_WEB_URL, TELEGRAM_*, WEBHOOK_URL, APP_VERSION_NAME = "1.5.0")
+        ├── Config.kt                # Константы (APP_WEB_URL, TELEGRAM_*, WEBHOOK_URL, APP_VERSION_NAME = "1.5.1")
         ├── MainActivity.kt          # WebView + WebViewAssetLoader, загрузка/установка APK, FilePicker бэкапа
         ├── AndroidBridge.kt         # @JavascriptInterface мост между React-UI и Android
         ├── ForwarderForegroundService.kt # Постоянный Foreground Service (уведомление в шторке)
@@ -198,3 +198,4 @@
 1. Определи, затрагивает ли задача **Web UI (`src/`)**, **Backend (`server.ts`)** или **Нативный Android (`android/.../*.kt`)** (часто изменения в настройках или шаблонах требуют правки и в React, и в `AndroidBridge.kt` / `TelegramSender.kt`).
 2. После правок в `src/` обязательно запускай `npm run lint` (`tsc --noEmit`) и пересобирай веб-ассеты в Android (`npm run build && cp -r dist/. android/app/src/main/assets/web/`).
 3. Если готовится релиз — обновляй версию во всех 6 местах (см. раздел 5.2) и дописывай актуальный раздел в `CHANGELOG.md`.
+
