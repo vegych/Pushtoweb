@@ -10,14 +10,9 @@ import {
   Clock,
   Power,
   Send,
-  Radio,
   Sparkles,
-  Smartphone,
   Zap,
   X,
-  ShieldCheck,
-  Inbox,
-  Wifi,
   Mail,
   Minus
 } from 'lucide-react';
@@ -196,20 +191,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       );
     } else if (window.AndroidBridge?.togglePush) {
       window.AndroidBridge.togglePush(nextVal);
-    }
-  };
-
-  const handleToggleShowNotifWhenStopped = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const nextVal = !settings.showNotificationWhenStopped;
-    onUpdateSettings({ ...settings, showNotificationWhenStopped: nextVal });
-    if (window.AndroidBridge?.updateServiceStatus) {
-      window.AndroidBridge.updateServiceStatus(
-        isServiceRunning,
-        settings.forwardSmsEnabled,
-        settings.forwardPushEnabled,
-        nextVal
-      );
     }
   };
 

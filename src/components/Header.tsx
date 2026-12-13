@@ -22,7 +22,6 @@ export const Header: React.FC<HeaderProps> = ({
   onTabChange,
   onOpenMenu,
   isConfigured,
-  settings,
   lang,
   onOpenUpdateModal,
   hasUpdate,

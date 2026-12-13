@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { Lock, LogIn, LogOut, ShieldCheck } from 'lucide-react';
+import { Lock, LogIn, ShieldCheck } from 'lucide-react';
 import { AuthStatus, getAuthStatus, isNativeApp, login, logout } from '../services/api';
 import { Language, tr } from '../utils/i18n';
 

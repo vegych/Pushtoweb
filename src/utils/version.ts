@@ -1,44 +1,7 @@
-import { Language, tr } from './i18n';
-
 export const CURRENT_VERSION = '1.5.0';
 export const GITHUB_REPO = 'vegych/PushToWeb';
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
-
-export type ReleaseType = 'major' | 'feature' | 'patch';
-
-export function getReleaseType(current: string, latest: string): ReleaseType {
-  const cParts = current.replace(/^v/i, '').split('.').map(Number);
-  const lParts = latest.replace(/^v/i, '').split('.').map(Number);
-
-  const cMajor = cParts[0] || 0;
-  const lMajor = lParts[0] || 0;
-  const cMinor = cParts[1] || 0;
-  const lMinor = lParts[1] || 0;
-
-  if (lMajor > cMajor) return 'major';
-  if (lMinor > cMinor) return 'feature';
-  return 'patch';
-}
-
-export function getReleaseTypeBadge(type: ReleaseType, lang: Language = 'ru'): { label: string; bgClass: string } {
-  if (type === 'major') {
-    return {
-      label: tr(lang, '🚀 Мажорное обновление', '🚀 Major Update'),
-      bgClass: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
-    };
-  }
-  if (type === 'feature') {
-    return {
-      label: tr(lang, '✨ Крупный релиз (X.1.0)', '✨ Feature Release (X.1.0)'),
-      bgClass: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
-    };
-  }
-  return {
-    label: tr(lang, '🛠️ Патч / Исправление (X.X.1)', '🛠️ Bugfix Patch (X.X.1)'),
-    bgClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-  };
-}
 
 export function getInstalledVersion(): string {
   if (typeof window !== 'undefined' && window.AndroidBridge?.getAppVersionName) {

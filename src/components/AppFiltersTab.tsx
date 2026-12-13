@@ -7,18 +7,12 @@ import {
   MessageSquare,
   ShoppingBag,
   Truck,
-  Building2,
-  Trash2,
   Info,
   Check,
   X,
   Upload,
   RefreshCw,
-  Bell,
-  MessageSquareText,
   ShieldCheck,
-  CheckSquare,
-  Square,
   Plus
 } from 'lucide-react';
 import { AppCategory, AppFilterRule, ForwardingSettings } from '../types';
@@ -41,7 +35,6 @@ export const AppFiltersTab: React.FC<AppFiltersTabProps> = ({
   rules,
   settings,
   onUpdateRules,
-  onUpdateSettings,
   onShowToast,
   lang,
 }) => {

@@ -1,5 +1,5 @@
 import { AppFilterRule, ForwardedMessageLog, ForwardingSettings } from '../types';
-import { DEFAULT_SETTINGS, PREDEFINED_APPS } from '../data/predefinedApps';
+import { DEFAULT_SETTINGS } from '../data/predefinedApps';
 
 const SETTINGS_KEY = 'smsf_settings_v1';
 const RULES_KEY = 'smsf_rules_v1';

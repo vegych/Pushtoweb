@@ -187,7 +187,7 @@ async function startServer() {
 
   // Security headers. CSP is only enabled for the production build because
   // Vite's dev middleware needs inline/eval helpers.
-  app.use((req, res, next) => {
+  app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -265,7 +265,7 @@ async function startServer() {
   // --- API Routes ---
 
   // Health check
-  app.get('/api/health', (req, res) => {
+  app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
       configured: Boolean(serverSettings.telegramBotToken && serverSettings.telegramChatId),
@@ -275,7 +275,7 @@ async function startServer() {
   });
 
   // App version check
-  app.get('/api/version', (req, res) => {
+  app.get('/api/version', (_req, res) => {
     res.json({
       version: APP_VERSION,
       latestVersion: APP_VERSION,
@@ -285,7 +285,7 @@ async function startServer() {
   });
 
   // Settings sync
-  app.get('/api/settings', (req, res) => {
+  app.get('/api/settings', (_req, res) => {
     res.json(serverSettings);
   });
 
@@ -296,7 +296,7 @@ async function startServer() {
   });
 
   // Rules sync
-  app.get('/api/rules', (req, res) => {
+  app.get('/api/rules', (_req, res) => {
     res.json(serverRules);
   });
 
@@ -309,11 +309,11 @@ async function startServer() {
   });
 
   // Logs
-  app.get('/api/logs', (req, res) => {
+  app.get('/api/logs', (_req, res) => {
     res.json(serverLogs.slice(0, 100));
   });
 
-  app.post('/api/logs/clear', (req, res) => {
+  app.post('/api/logs/clear', (_req, res) => {
     serverLogs = [];
     persistState();
     res.json({ success: true });
@@ -449,7 +449,7 @@ async function startServer() {
   });
 
   // Provide bot avatar JPEG image file
-  app.get('/api/telegram/bot-avatar', (req, res) => {
+  app.get('/api/telegram/bot-avatar', (_req, res) => {
     const avatarPath = path.join(__dirname, 'public', 'bot-avatar.jpg');
     if (fs.existsSync(avatarPath)) {
       res.setHeader('Content-Type', 'image/jpeg');
@@ -909,7 +909,7 @@ async function startServer() {
   });
 
   // Full Native Android Studio Project ZIP Download (Autonomous Service)
-  app.get('/api/export/android-project.zip', async (req, res) => {
+  app.get('/api/export/android-project.zip', async (_req, res) => {
     try {
       const JSZip = (await import('jszip')).default;
       const zip = new JSZip();
@@ -1671,7 +1671,7 @@ class MainActivity : AppCompatActivity() {
   });
 
   // Full Repository ZIP Export (Ready for GitHub upload)
-  app.get('/api/export/full-project.zip', async (req, res) => {
+  app.get('/api/export/full-project.zip', async (_req, res) => {
     try {
       const fs = await import('fs');
       const JSZip = (await import('jszip')).default;
@@ -1722,7 +1722,7 @@ class MainActivity : AppCompatActivity() {
   // Vite middleware in dev or static files in production
   if (process.env.NODE_ENV === 'production') {
     app.use(express.static(path.resolve(__dirname, 'dist')));
-    app.get('*', (req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
   } else {

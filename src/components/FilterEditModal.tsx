@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Plus, Trash2, Shield, BellOff, Code, Sliders, Check } from 'lucide-react';
+import { X, Plus, Shield, BellOff, Sliders, Check } from 'lucide-react';
 import { AppCategory, AppFilterRule, FilterMode } from '../types';
 
 interface FilterEditModalProps {

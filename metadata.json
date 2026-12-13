@@ -1,6 +1,0 @@
-{
-  "name": "SMS & Push to Telegram Forwarder",
-  "description": "PushToWeb: автономный шлюз для пересылки входящих SMS и системных push-уведомлений Android в Telegram, с фильтрацией спама и 2FA-кодов.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

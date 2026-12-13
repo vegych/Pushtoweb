@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   FileText, 
-  Sparkles, 
   RotateCcw, 
   Copy, 
   Check, 
@@ -11,38 +10,27 @@ import {
   ShieldCheck, 
   MessageSquareText, 
   Bell, 
-  Tag, 
-  Info,
   User,
   MessageSquare,
   Heading,
   Key,
-  Calendar,
   Layers,
   Bold,
   Italic,
   Code,
   SquareCode,
-  HelpCircle,
   AtSign,
-  Plus,
-  SlidersHorizontal,
-  CheckCircle2,
-  ArrowRight,
   Eye,
-  Settings2,
   Image
 } from 'lucide-react';
 import { ForwardingSettings } from '../types';
 import { DEFAULT_SETTINGS } from '../data/predefinedApps';
 import { formatTelegramMessage } from '../utils/filterEngine';
-import { Language, tr } from '../utils/i18n';
 
 interface TemplateEditorTabProps {
   settings: ForwardingSettings;
   onUpdateSettings: (newSettings: ForwardingSettings) => void;
   onShowToast: (msg: string, type?: 'success' | 'error') => void;
-  lang: Language;
 }
 
 interface TagDefinition {
@@ -170,14 +158,12 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
   settings,
   onUpdateSettings,
   onShowToast,
-  lang,
 }) => {
   // Mode: 'visual' (Конструктор переключателей) or 'manual' (Текстовый шаблон)
-  const [editorMode, setEditorMode] = useState<'visual' | 'manual'>('visual');
+  const [editorMode] = useState<'visual' | 'manual'>('visual');
   const [activeTab, setActiveTab] = useState<'sms' | 'push'>('sms');
   const [copiedPreview, setCopiedPreview] = useState(false);
   const [lastInsertedTag, setLastInsertedTag] = useState<string | null>(null);
-  const [selectedPreset, setSelectedPreset] = useState<'classic' | 'compact' | 'minimal' | 'detailed' | null>('classic');
 
   // Form state
   const [smsTemplate, setSmsTemplate] = useState(
@@ -332,74 +318,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
     }, 50);
   };
 
-  // Preset Styles (Compact presets)
-  const applyPreset = (presetKey: 'classic' | 'compact' | 'minimal' | 'detailed') => {
-    setSelectedPreset(presetKey);
-    if (presetKey === 'classic') {
-      setSmsShowHeader(true);
-      setSmsShowSender(true);
-      setSmsShowText(true);
-      setSmsShowOtp(true);
-      setSmsShowFooter(true);
-      setPushShowApp(true);
-      setPushShowSender(true);
-      setPushShowTitle(false);
-      setPushShowText(true);
-      setPushShowOtp(true);
-      setPushShowFooter(true);
-      setSmsTemplate('💬 <b>[SMS]</b> {sender}\n{text}\n\n{otpBlock}{metaFooter}');
-      setPushTemplate('📲 <b>[{appName}]</b> {senderInfo}\n{text}\n\n{otpBlock}{metaFooter}');
-      setOtpHighlightTemplate('🔑 Код: <code>{otpCode}</code>');
-    } else if (presetKey === 'compact') {
-      setSmsShowHeader(false);
-      setSmsShowSender(true);
-      setSmsShowText(true);
-      setSmsShowOtp(true);
-      setSmsShowFooter(false);
-      setPushShowApp(true);
-      setPushShowSender(false);
-      setPushShowTitle(false);
-      setPushShowText(true);
-      setPushShowOtp(true);
-      setPushShowFooter(false);
-      setSmsTemplate('💬 <b>{sender}</b>: {text}\n{otpBlock}');
-      setPushTemplate('📲 <b>[{appName}]</b>: {text}\n{otpBlock}');
-      setOtpHighlightTemplate('👉 <code>{otpCode}</code>');
-    } else if (presetKey === 'minimal') {
-      setSmsShowHeader(false);
-      setSmsShowSender(false);
-      setSmsShowText(true);
-      setSmsShowOtp(true);
-      setSmsShowFooter(false);
-      setPushShowApp(false);
-      setPushShowSender(false);
-      setPushShowTitle(false);
-      setPushShowText(true);
-      setPushShowOtp(true);
-      setPushShowFooter(false);
-      setSmsTemplate('{text}\n\n{otpBlock}');
-      setPushTemplate('{text}\n\n{otpBlock}');
-      setOtpHighlightTemplate('👉 <code>{otpCode}</code>');
-    } else if (presetKey === 'detailed') {
-      setSmsShowHeader(true);
-      setSmsShowSender(true);
-      setSmsShowText(true);
-      setSmsShowOtp(true);
-      setSmsShowFooter(true);
-      setPushShowApp(true);
-      setPushShowSender(true);
-      setPushShowTitle(true);
-      setPushShowText(true);
-      setPushShowOtp(true);
-      setPushShowFooter(true);
-      setSmsTemplate('📩 <b>Входящее SMS</b>\n👤 Отправитель: <code>{sender}</code>\n💬 Текст: {text}\n\n{otpBlock}\n{metaFooter}');
-      setPushTemplate('📲 <b>[{appName}]</b>\n📌 Заголовок: <i>{title}</i>\n👤 От: <code>{sender}</code>\n💬 Текст: {text}\n\n{otpBlock}\n{metaFooter}');
-      setOtpHighlightTemplate('🛡️ <b>Код подтверждения:</b> <code>{otpCode}</code>');
-    }
-  };
-
   const handleResetToDefault = () => {
-    setSelectedPreset('classic');
     setSmsTemplate(DEFAULT_SETTINGS.smsTemplate);
     setPushTemplate(DEFAULT_SETTINGS.pushTemplate);
     setOtpHighlightTemplate(DEFAULT_SETTINGS.otpHighlightTemplate);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Header, ActiveTab } from './components/Header';
 import { DashboardTab } from './components/DashboardTab';
 import { SidebarDrawer } from './components/SidebarDrawer';
@@ -545,7 +545,6 @@ export default function App() {
                 settings={settings}
                 onUpdateSettings={handleUpdateSettings}
                 onShowToast={showToast}
-                lang={lang}
               />
             )}
 

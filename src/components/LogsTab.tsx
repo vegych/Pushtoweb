@@ -11,8 +11,6 @@ import {
   Send, 
   ChevronDown, 
   ChevronRight,
-  Clock,
-  Layers,
   Info,
   Mail
 } from 'lucide-react';
@@ -42,7 +40,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
   const [isResending, setIsResending] = useState<string | null>(null);
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [autoRefresh] = useState(true);
 
   // Auto-polling every 4 seconds to pick up phone messages sent via webhook
   useEffect(() => {

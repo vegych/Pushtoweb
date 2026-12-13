@@ -5,13 +5,9 @@ import {
   RotateCcw, 
   Eye, 
   Radio, 
-  Clock, 
   ShieldCheck, 
   MessageSquareText, 
-  Bell, 
-  Plus, 
-  Sparkles,
-  Info
+  Bell
 } from 'lucide-react';
 import { ForwardingSettings } from '../types';
 import { TelegramMessageBubble } from './TelegramMessageBubble';

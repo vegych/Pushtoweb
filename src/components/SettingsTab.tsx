@@ -13,17 +13,12 @@ import {
   CheckCircle2,
   FileJson,
   Zap,
-  AlertTriangle,
-  Image,
-  ShieldCheck,
-  LogOut
+  ShieldCheck
 } from 'lucide-react';
 import { ForwardingSettings, AppFilterRule } from '../types';
 import { Language, LanguageMode, Theme, ThemeMode, translations, tr, SUPPORTED_LANGUAGES, LANGUAGE_LABELS, LANGUAGE_SHORT } from '../utils/i18n';
 import { DEFAULT_SETTINGS, PREDEFINED_APPS } from '../data/predefinedApps';
 import { SwitchButton } from './ui/Switch';
-import { ConfirmDialog } from './ui/ConfirmDialog';
-import { useAuth } from './AuthGate';
 
 interface SettingsTabProps {
   settings: ForwardingSettings;
@@ -55,9 +50,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const t = translations[lang];
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isNativeAndroid = typeof window !== 'undefined' && Boolean(window.AndroidBridge?.isNativeApp?.());
-  const { required: authRequired, logout } = useAuth();
   const [includeSecrets, setIncludeSecrets] = useState(false);
-  const [isResetOpen, setIsResetOpen] = useState(false);
   const [importError, setImportError] = useState('');
 
   const [hasNotifPermission, setHasNotifPermission] = React.useState<boolean>(() => {
