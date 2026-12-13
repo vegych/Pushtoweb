@@ -42,7 +42,7 @@
 
 ```text
 ├── package.json                     # Версия (1.5.1), зависимости, скрипты
-├── server.ts                        # Express API (/api/version, /api/forward, /api/settings, /api/rules, /api/logs, /api/telegram/*, /api/avatar/*, генератор ZIP)
+├── server.ts                        # Express API (/api/version, /api/forward, /api/settings, /api/rules, /api/logs, /api/telegram/*, /api/avatar/upload, /api/export/macrodroid)
 ├── CHANGELOG.md                     # История изменений (используется GitHub Actions для Release Notes!)
 ├── README.md                        # Документация проекта (EN / RU)
 ├── .github/workflows/build-apk.yml  # CI/CD сборки APK и публикации GitHub Release
