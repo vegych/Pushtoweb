@@ -20,7 +20,7 @@
 ### Web / Backend (`/`):
 - **Frontend:** React 19, TypeScript, Vite 8 (`@vitejs/plugin-react`), Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`
 - **Backend / Dev Server:** Express 4 (`server.ts`, запуск через `tsx server.ts` на порту `3000`)
-- **Утилиты:** `jszip` (генерация архивов для экспорта в `server.ts`), `dotenv`
+- **Утилиты:** `dotenv`
 - **Скрипты (`package.json`):**
   - `npm run dev` — запуск `tsx server.ts` (Express + Vite middleware)
   - `npm run build` — сборка SPA в `dist/`

@@ -545,6 +545,7 @@ export default function App() {
                 settings={settings}
                 onUpdateSettings={handleUpdateSettings}
                 onShowToast={showToast}
+                lang={lang}
               />
             )}
 

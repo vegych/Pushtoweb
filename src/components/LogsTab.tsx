@@ -93,7 +93,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
-    onShowToast('Журнал экспортирован в JSON', 'success');
+    onShowToast(tr(lang, 'Журнал экспортирован в JSON', 'Log exported to JSON'), 'success');
   };
 
   const handleResend = async (log: ForwardedMessageLog, channel: 'telegram' | 'smtp', e: React.MouseEvent) => {
@@ -104,15 +104,15 @@ export const LogsTab: React.FC<LogsTabProps> = ({
       window.AndroidBridge.resendLog(JSON.stringify(log), channel);
       onShowToast(
         channel === 'telegram'
-          ? 'Повторная отправка в Telegram поставлена в очередь'
-          : 'Повторная отправка по SMTP поставлена в очередь',
+          ? tr(lang, 'Повторная отправка в Telegram поставлена в очередь', 'Telegram resend queued')
+          : tr(lang, 'Повторная отправка по SMTP поставлена в очередь', 'SMTP resend queued'),
         'success'
       );
       return;
     }
 
     if (channel === 'telegram' && (!settings.telegramBotToken || !settings.telegramChatId)) {
-      onShowToast('Telegram бот не настроен', 'error');
+      onShowToast(tr(lang, 'Telegram бот не настроен', 'Telegram bot is not configured'), 'error');
       return;
     }
 
@@ -128,9 +128,9 @@ export const LogsTab: React.FC<LogsTabProps> = ({
           settings.telegramApiEndpoint
         );
         if (res.success) {
-          onShowToast('Сообщение повторно отправлено в Telegram', 'success');
+          onShowToast(tr(lang, 'Сообщение повторно отправлено в Telegram', 'Message resent to Telegram'), 'success');
         } else {
-          onShowToast(`Ошибка отправки: ${res.error}`, 'error');
+          onShowToast(`${tr(lang, 'Ошибка отправки', 'Send error')}: ${res.error}`, 'error');
         }
       } else {
         const response = await fetch('/api/logs/resend', {
@@ -141,9 +141,9 @@ export const LogsTab: React.FC<LogsTabProps> = ({
         });
         const data = await response.json();
         if (response.ok && data.success) {
-          onShowToast('Сообщение повторно отправлено по SMTP', 'success');
+          onShowToast(tr(lang, 'Сообщение повторно отправлено по SMTP', 'Message resent via SMTP'), 'success');
         } else {
-          onShowToast(`Ошибка SMTP: ${data.error || response.status}`, 'error');
+          onShowToast(`${tr(lang, 'Ошибка SMTP', 'SMTP error')}: ${data.error || response.status}`, 'error');
         }
       }
     } finally {
@@ -224,10 +224,10 @@ export const LogsTab: React.FC<LogsTabProps> = ({
         {/* Status Filters */}
         <div className="flex items-center gap-1 overflow-x-auto w-full sm:w-auto">
           {[
-            { id: 'all', label: 'Все записи' },
-            { id: 'forwarded', label: 'Переслано' },
-            { id: 'blocked', label: 'Заблокировано' },
-            { id: 'error', label: 'Ошибки' },
+            { id: 'all', label: tr(lang, 'Все записи', 'All records') },
+            { id: 'forwarded', label: tr(lang, 'Переслано', 'Forwarded') },
+            { id: 'blocked', label: tr(lang, 'Заблокировано', 'Blocked') },
+            { id: 'error', label: tr(lang, 'Ошибки', 'Errors') },
           ].map((item) => (
             <button
               key={item.id}
@@ -251,7 +251,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Поиск по тексту или коду..."
+              placeholder={tr(lang, 'Поиск по тексту или коду...', 'Search by text or code...')}
               className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs focus:outline-none focus:border-sky-500"
             />
           </div>
@@ -260,7 +260,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
             type="button"
             onClick={onRefreshLogs}
             className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
-            title="Обновить журнал"
+            title={tr(lang, 'Обновить журнал', 'Refresh')}
           >
             <RefreshCw className="w-4 h-4" />
           </button>
@@ -270,7 +270,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
             onClick={handleExportJson}
             disabled={logs.length === 0}
             className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-300 transition-colors cursor-pointer"
-            title="Экспортировать в JSON"
+            title={tr(lang, 'Экспортировать в JSON', 'Export to JSON')}
           >
             <Download className="w-4 h-4" />
           </button>
@@ -280,7 +280,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
             onClick={onClearLogs}
             disabled={logs.length === 0}
             className="p-2 rounded-lg bg-slate-800 hover:bg-rose-900/40 hover:text-rose-300 disabled:opacity-40 text-slate-300 transition-colors cursor-pointer"
-            title="Очистить журнал"
+            title={tr(lang, 'Очистить журнал', 'Clear Log')}
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -362,7 +362,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
                   </div>
 
                   <div className="font-semibold text-white truncate shrink-0">
-                    {log.appName || (log.type === 'sms' ? 'SMS' : 'Уведомление')}
+                    {log.appName || (log.type === 'sms' ? 'SMS' : tr(lang, 'Уведомление', 'Notification'))}
                   </div>
 
                   {log.sender && (
@@ -416,8 +416,8 @@ export const LogsTab: React.FC<LogsTabProps> = ({
                       onClick={(e) => handleResend(log, 'telegram', e)}
                       disabled={isResending === `${log.id}:telegram`}
                       className="tap-target p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors disabled:opacity-40"
-                      title="Повторить отправку в Telegram"
-                      aria-label="Повторить отправку в Telegram"
+                      title={tr(lang, 'Повторить отправку в Telegram', 'Resend to Telegram')}
+                      aria-label={tr(lang, 'Повторить отправку в Telegram', 'Resend to Telegram')}
                     >
                       <Send className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -426,8 +426,8 @@ export const LogsTab: React.FC<LogsTabProps> = ({
                       onClick={(e) => handleResend(log, 'smtp', e)}
                       disabled={isResending === `${log.id}:smtp`}
                       className="tap-target p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors disabled:opacity-40"
-                      title="Повторить отправку по SMTP"
-                      aria-label="Повторить отправку по SMTP"
+                      title={tr(lang, 'Повторить отправку по SMTP', 'Resend via SMTP')}
+                      aria-label={tr(lang, 'Повторить отправку по SMTP', 'Resend via SMTP')}
                     >
                       <Mail className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -446,7 +446,7 @@ export const LogsTab: React.FC<LogsTabProps> = ({
                 <div className="px-4 pb-4 pt-2 border-t border-slate-800/80 bg-slate-950/40 space-y-3 text-xs">
                   {/* Status explanation */}
                   <div>
-                    <span className="text-slate-500 font-medium">Статус: </span>
+                    <span className="text-slate-500 font-medium">{tr(lang, 'Статус:', 'Status:')} </span>
                     <span
                       className={`font-semibold ${
                         log.status === 'forwarded'
@@ -456,9 +456,9 @@ export const LogsTab: React.FC<LogsTabProps> = ({
                           : 'text-rose-400'
                       }`}
                     >
-                      {log.status === 'forwarded' && 'Доставлено'}
-                      {log.status === 'blocked' && `Заблокировано (${log.blockedReason || 'правило фильтра'})`}
-                      {log.status === 'error' && `Ошибка (${log.errorDetails})`}
+                      {log.status === 'forwarded' && tr(lang, 'Доставлено', 'Delivered')}
+                      {log.status === 'blocked' && `${tr(lang, 'Заблокировано', 'Blocked')} (${log.blockedReason || tr(lang, 'правило фильтра', 'filter rule')})`}
+                      {log.status === 'error' && `${tr(lang, 'Ошибка', 'Error')} (${log.errorDetails})`}
                     </span>
                     {log.telegramMessageId && (
                       <span className="text-slate-500 ml-2 font-mono">

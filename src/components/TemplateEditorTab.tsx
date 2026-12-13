@@ -26,11 +26,13 @@ import {
 import { ForwardingSettings } from '../types';
 import { DEFAULT_SETTINGS } from '../data/predefinedApps';
 import { formatTelegramMessage } from '../utils/filterEngine';
+import { Language, tr } from '../utils/i18n';
 
 interface TemplateEditorTabProps {
   settings: ForwardingSettings;
   onUpdateSettings: (newSettings: ForwardingSettings) => void;
   onShowToast: (msg: string, type?: 'success' | 'error') => void;
+  lang: Language;
 }
 
 interface TagDefinition {
@@ -44,120 +46,125 @@ interface TagDefinition {
   colorClass: string;
 }
 
-const TEMPLATE_TAGS: TagDefinition[] = [
-  {
-    id: 'appName',
-    tag: '{appName}',
-    title: 'Приложение',
-    desc: 'Название приложения (напр. СберБанк или SMS)',
-    example: 'СберБанк',
-    category: 'main',
-    icon: Smartphone,
-    colorClass: 'text-sky-400 bg-sky-950/60 border-sky-500/40 hover:bg-sky-900/60',
-  },
-  {
-    id: 'sender',
-    tag: '{sender}',
-    title: 'Отправитель',
-    desc: 'Номер телефона или контакт',
-    example: '900',
-    category: 'main',
-    icon: User,
-    colorClass: 'text-blue-400 bg-blue-950/60 border-blue-500/40 hover:bg-blue-900/60',
-  },
-  {
-    id: 'text',
-    tag: '{text}',
-    title: 'Текст сообщения',
-    desc: 'Основное содержимое SMS или уведомления',
-    example: 'Покупка 1450 ₽...',
-    category: 'main',
-    icon: MessageSquare,
-    colorClass: 'text-cyan-400 bg-cyan-950/60 border-cyan-500/40 hover:bg-cyan-900/60',
-  },
-  {
-    id: 'title',
-    tag: '{title}',
-    title: 'Заголовок пуша',
-    desc: 'Заголовок push-уведомления',
-    example: 'Перевод средств',
-    category: 'main',
-    icon: Heading,
-    colorClass: 'text-indigo-400 bg-indigo-950/60 border-indigo-500/40 hover:bg-indigo-900/60',
-  },
-  {
-    id: 'senderInfo',
-    tag: '{senderInfo}',
-    title: 'Блок отправителя',
-    desc: 'Вставка (· Отправитель)',
-    example: '· 900',
-    category: 'main',
-    icon: AtSign,
-    colorClass: 'text-teal-400 bg-teal-950/60 border-teal-500/40 hover:bg-teal-900/60',
-  },
-  {
-    id: 'otpBlock',
-    tag: '{otpBlock}',
-    title: 'Блок 2FA с кодом',
-    desc: 'Красивая плашка с кодом',
-    example: '🔑 Код: 8492',
-    category: 'otp',
-    icon: ShieldCheck,
-    colorClass: 'text-emerald-400 bg-emerald-950/60 border-emerald-500/40 hover:bg-emerald-900/60',
-  },
-  {
-    id: 'otpCode',
-    tag: '{otpCode}',
-    title: 'Только код',
-    desc: 'Только цифры кода',
-    example: '8492',
-    category: 'otp',
-    icon: Key,
-    colorClass: 'text-green-400 bg-green-950/60 border-green-500/40 hover:bg-green-900/60',
-  },
-  {
-    id: 'operator',
-    tag: '{operator}',
-    title: 'Оператор связи',
-    desc: 'Имя оператора (МТС, билайн)',
-    example: 'МТС',
-    category: 'sim',
-    icon: Radio,
-    colorClass: 'text-amber-400 bg-amber-950/60 border-amber-500/40 hover:bg-amber-900/60',
-  },
-  {
-    id: 'time',
-    tag: '{time}',
-    title: 'Точное время',
-    desc: 'Время (ЧЧ:ММ:СС)',
-    example: '14:35:20',
-    category: 'sim',
-    icon: Clock,
-    colorClass: 'text-orange-400 bg-orange-950/60 border-orange-500/40 hover:bg-orange-900/60',
-  },
-  {
-    id: 'metaFooter',
-    tag: '{metaFooter}',
-    title: 'Подвал',
-    desc: '📶 Оператор · ⏰ Время',
-    example: '📶 МТС · ⏰ 14:35',
-    category: 'sim',
-    icon: Layers,
-    colorClass: 'text-violet-400 bg-violet-950/60 border-violet-500/40 hover:bg-violet-900/60',
-  },
-];
+function getTemplateTags(lang: Language): TagDefinition[] {
+  return [
+    {
+      id: 'appName',
+      tag: '{appName}',
+      title: tr(lang, 'Приложение', 'App'),
+      desc: tr(lang, 'Название приложения (напр. СберБанк или SMS)', 'App name (e.g. Bank or SMS)'),
+      example: tr(lang, 'СберБанк', 'Bank'),
+      category: 'main',
+      icon: Smartphone,
+      colorClass: 'text-sky-400 bg-sky-950/60 border-sky-500/40 hover:bg-sky-900/60',
+    },
+    {
+      id: 'sender',
+      tag: '{sender}',
+      title: tr(lang, 'Отправитель', 'Sender'),
+      desc: tr(lang, 'Номер телефона или контакт', 'Phone number or contact'),
+      example: '900',
+      category: 'main',
+      icon: User,
+      colorClass: 'text-blue-400 bg-blue-950/60 border-blue-500/40 hover:bg-blue-900/60',
+    },
+    {
+      id: 'text',
+      tag: '{text}',
+      title: tr(lang, 'Текст сообщения', 'Message text'),
+      desc: tr(lang, 'Основное содержимое SMS или уведомления', 'Main content of the SMS or notification'),
+      example: tr(lang, 'Покупка 1450 ₽...', 'Purchase 1,450 RUB...'),
+      category: 'main',
+      icon: MessageSquare,
+      colorClass: 'text-cyan-400 bg-cyan-950/60 border-cyan-500/40 hover:bg-cyan-900/60',
+    },
+    {
+      id: 'title',
+      tag: '{title}',
+      title: tr(lang, 'Заголовок пуша', 'Push title'),
+      desc: tr(lang, 'Заголовок push-уведомления', 'Push notification title'),
+      example: tr(lang, 'Перевод средств', 'Money transfer'),
+      category: 'main',
+      icon: Heading,
+      colorClass: 'text-indigo-400 bg-indigo-950/60 border-indigo-500/40 hover:bg-indigo-900/60',
+    },
+    {
+      id: 'senderInfo',
+      tag: '{senderInfo}',
+      title: tr(lang, 'Блок отправителя', 'Sender block'),
+      desc: tr(lang, 'Вставка (· Отправитель)', 'Insert (· Sender)'),
+      example: '· 900',
+      category: 'main',
+      icon: AtSign,
+      colorClass: 'text-teal-400 bg-teal-950/60 border-teal-500/40 hover:bg-teal-900/60',
+    },
+    {
+      id: 'otpBlock',
+      tag: '{otpBlock}',
+      title: tr(lang, 'Блок 2FA с кодом', '2FA code block'),
+      desc: tr(lang, 'Красивая плашка с кодом', 'Styled code badge'),
+      example: `${tr(lang, '🔑 Код', '🔑 Code')}: 8492`,
+      category: 'otp',
+      icon: ShieldCheck,
+      colorClass: 'text-emerald-400 bg-emerald-950/60 border-emerald-500/40 hover:bg-emerald-900/60',
+    },
+    {
+      id: 'otpCode',
+      tag: '{otpCode}',
+      title: tr(lang, 'Только код', 'Code only'),
+      desc: tr(lang, 'Только цифры кода', 'Code digits only'),
+      example: '8492',
+      category: 'otp',
+      icon: Key,
+      colorClass: 'text-green-400 bg-green-950/60 border-green-500/40 hover:bg-green-900/60',
+    },
+    {
+      id: 'operator',
+      tag: '{operator}',
+      title: tr(lang, 'Оператор связи', 'Carrier'),
+      desc: tr(lang, 'Имя оператора (МТС, билайн)', 'Carrier name'),
+      example: tr(lang, 'МТС', 'Carrier'),
+      category: 'sim',
+      icon: Radio,
+      colorClass: 'text-amber-400 bg-amber-950/60 border-amber-500/40 hover:bg-amber-900/60',
+    },
+    {
+      id: 'time',
+      tag: '{time}',
+      title: tr(lang, 'Точное время', 'Exact time'),
+      desc: tr(lang, 'Время (ЧЧ:ММ:СС)', 'Time (HH:MM:SS)'),
+      example: '14:35:20',
+      category: 'sim',
+      icon: Clock,
+      colorClass: 'text-orange-400 bg-orange-950/60 border-orange-500/40 hover:bg-orange-900/60',
+    },
+    {
+      id: 'metaFooter',
+      tag: '{metaFooter}',
+      title: tr(lang, 'Подвал', 'Footer'),
+      desc: tr(lang, '📶 Оператор · ⏰ Время', '📶 Carrier · ⏰ Time'),
+      example: `📶 ${tr(lang, 'МТС', 'Carrier')} · ⏰ 14:35`,
+      category: 'sim',
+      icon: Layers,
+      colorClass: 'text-violet-400 bg-violet-950/60 border-violet-500/40 hover:bg-violet-900/60',
+    },
+  ];
+}
 
-const HTML_BUTTONS = [
-  { label: '<b>Жирный</b>', insert: '<b>текст</b>', icon: Bold, desc: 'Жирный шрифт' },
-  { label: '<i>Курсив</i>', insert: '<i>текст</i>', icon: Italic, desc: 'Курсивный шрифт' },
-  { label: '<code>Код</code>', insert: '<code>текст</code>', icon: Code, desc: 'Копируемый код' },
-  { label: '<pre>Блок</pre>', insert: '<pre>блок</pre>', icon: SquareCode, desc: 'Моноширинный блок' },
-];
+function getHtmlButtons(lang: Language) {
+  return [
+    { label: `<b>${tr(lang, 'Жирный', 'Bold')}</b>`, insert: `<b>${tr(lang, 'текст', 'text')}</b>`, icon: Bold, desc: tr(lang, 'Жирный шрифт', 'Bold text') },
+    { label: `<i>${tr(lang, 'Курсив', 'Italic')}</i>`, insert: `<i>${tr(lang, 'текст', 'text')}</i>`, icon: Italic, desc: tr(lang, 'Курсивный шрифт', 'Italic text') },
+    { label: `<code>${tr(lang, 'Код', 'Code')}</code>`, insert: `<code>${tr(lang, 'текст', 'text')}</code>`, icon: Code, desc: tr(lang, 'Копируемый код', 'Copied code') },
+    { label: `<pre>${tr(lang, 'Блок', 'Block')}</pre>`, insert: `<pre>${tr(lang, 'блок', 'block')}</pre>`, icon: SquareCode, desc: tr(lang, 'Моноширинный блок', 'Monospace block') },
+  ];
+}
 
 export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
   settings,
   onUpdateSettings,
   onShowToast,
+  lang,
 }) => {
   // Mode: 'visual' (Конструктор переключателей) or 'manual' (Текстовый шаблон)
   const [editorMode] = useState<'visual' | 'manual'>('visual');
@@ -338,7 +345,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
     setPushShowOtp(true);
     setPushShowFooter(false);
     setAttachPushPhotos(true);
-    onShowToast('Шаблоны сброшены к стандартным', 'success');
+    onShowToast(tr(lang, 'Шаблоны сброшены к стандартным', 'Templates reset to default'), 'success');
   };
 
   const handleSave = () => {
@@ -359,7 +366,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
       window.AndroidBridge.savePushConfig(attachPushPhotos);
     }
 
-    onShowToast('Настройки оформления сохранены', 'success');
+    onShowToast(tr(lang, 'Настройки оформления сохранены', 'Message appearance saved'), 'success');
   };
 
   // Preview formatted data
@@ -380,33 +387,35 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
     appDisplayName: 'SMS',
     sender: '900',
     title: '',
-    text: 'Код подтверждения для входа в СберБанк Онлайн: 8492. Никому не сообщайте код.',
+    text: tr(lang, 'Код подтверждения для входа в СберБанк Онлайн: 8492. Никому не сообщайте код.', 'Confirmation code for SberBank Online login: 8492. Do not share this code with anyone.'),
     otpCode: '8492',
-    operator: sim1OperatorName || 'МТС',
+    operator: sim1OperatorName || tr(lang, 'МТС', 'Carrier'),
     timestamp: now,
     settings: currentSettingsPreview,
     isSms: true,
   });
 
   const samplePushFormatted = formatTelegramMessage({
-    appDisplayName: 'СберБанк',
-    title: 'Операция по карте',
-    text: 'Перевод 3 500 ₽ от Иван И. Баланс: 48 230 ₽. Код подтверждения 7193',
+    appDisplayName: tr(lang, 'СберБанк', 'Bank'),
+    title: tr(lang, 'Операция по карте', 'Card transaction'),
+    text: tr(lang, 'Перевод 3 500 ₽ от Иван И. Баланс: 48 230 ₽. Код подтверждения 7193', 'Transfer of 3,500 RUB from Ivan I. Balance: 48,230 RUB. Confirmation code 7193'),
     sender: 'SberBank',
     otpCode: '7193',
-    operator: sim1OperatorName || 'МТС',
+    operator: sim1OperatorName || tr(lang, 'МТС', 'Carrier'),
     timestamp: now,
     settings: currentSettingsPreview,
     isSms: false,
   });
 
   const currentPreviewFormatted = activeTab === 'sms' ? sampleSmsFormatted : samplePushFormatted;
+  const templateTags = getTemplateTags(lang);
+  const htmlButtons = getHtmlButtons(lang);
 
   const handleCopyPreview = () => {
     navigator.clipboard.writeText(currentPreviewFormatted);
     setCopiedPreview(true);
     setTimeout(() => setCopiedPreview(false), 2000);
-    onShowToast('Текст скопирован', 'success');
+    onShowToast(tr(lang, 'Текст скопирован', 'Text copied'), 'success');
   };
 
   return (
@@ -419,10 +428,10 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
           </div>
           <div>
             <h2 className="text-sm sm:text-base font-bold text-white tracking-tight">
-              Оформление и шаблоны сообщений
+              {tr(lang, 'Оформление и шаблоны сообщений', 'Message appearance and templates')}
             </h2>
             <p className="text-[11px] text-slate-400">
-              Вид сообщений в Telegram, оператор связи и коды 2FA
+              {tr(lang, 'Вид сообщений в Telegram, оператор связи и коды 2FA', 'How messages look in Telegram, carrier and 2FA codes')}
             </p>
           </div>
         </div>
@@ -432,10 +441,10 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
             type="button"
             onClick={handleResetToDefault}
             className="px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
-            title="Сбросить к стандарту"
+            title={tr(lang, 'Сбросить к стандарту', 'Reset to default')}
           >
             <RotateCcw className="w-3 h-3" />
-            <span>Сброс</span>
+            <span>{tr(lang, 'Сброс', 'Reset')}</span>
           </button>
 
           <button
@@ -444,7 +453,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
             className="px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm shadow-sky-600/20"
           >
             <Check className="w-3.5 h-3.5" />
-            <span>Сохранить</span>
+            <span>{tr(lang, 'Сохранить', 'Save')}</span>
           </button>
         </div>
       </div>
@@ -490,10 +499,10 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
             <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
               <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
                 <span className="font-bold text-white text-xs">
-                  Элементы сообщения {activeTab === 'sms' ? 'SMS' : 'Push'}
+                  {tr(lang, 'Элементы сообщения', 'Message elements')} {activeTab === 'sms' ? 'SMS' : 'Push'}
                 </span>
                 <span className="text-[10px] text-emerald-400 flex items-center gap-1">
-                  <Eye className="w-3 h-3" /> Предпросмотр справа
+                  <Eye className="w-3 h-3" /> {tr(lang, 'Предпросмотр справа', 'Preview on the right')}
                 </span>
               </div>
 
@@ -503,7 +512,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <MessageSquareText className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                      <span className="text-white text-xs">Заголовок «💬 [SMS]»</span>
+                      <span className="text-white text-xs">{tr(lang, 'Заголовок «💬 [SMS]»', 'Header "💬 [SMS]"')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -516,7 +525,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <User className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                      <span className="text-white text-xs">Номер или имя отправителя (900)</span>
+                      <span className="text-white text-xs">{tr(lang, 'Номер или имя отправителя (900)', 'Sender number or name (900)')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -529,7 +538,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <MessageSquare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                      <span className="text-white text-xs">Полный текст сообщения</span>
+                      <span className="text-white text-xs">{tr(lang, 'Полный текст сообщения', 'Full message text')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -542,7 +551,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-emerald-500/30 bg-emerald-950/10 hover:border-emerald-500/50 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span className="text-emerald-300 font-medium text-xs">Выделение 2FA кода (🔑 Код: 1234)</span>
+                      <span className="text-emerald-300 font-medium text-xs">{tr(lang, 'Выделение 2FA кода (🔑 Код: 1234)', '2FA code highlight (🔑 Code: 1234)')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -555,7 +564,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <Layers className="w-3.5 h-3.5 text-violet-400 shrink-0" />
-                      <span className="text-white text-xs">Подвал (📶 Оператор · ⏰ Время)</span>
+                      <span className="text-white text-xs">{tr(lang, 'Подвал (📶 Оператор · ⏰ Время)', 'Footer (📶 Carrier · ⏰ Time)')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -571,7 +580,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <Smartphone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span className="text-white text-xs">Имя приложения (📲 [СберБанк])</span>
+                      <span className="text-white text-xs">{tr(lang, 'Имя приложения (📲 [СберБанк])', 'App name (📲 [Bank])')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -584,7 +593,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <User className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-                      <span className="text-white text-xs">Отправитель / Контакт</span>
+                      <span className="text-white text-xs">{tr(lang, 'Отправитель / Контакт', 'Sender / Contact')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -597,7 +606,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <Heading className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                      <span className="text-white text-xs">Заголовок пуша</span>
+                      <span className="text-white text-xs">{tr(lang, 'Заголовок пуша', 'Push title')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -610,7 +619,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <MessageSquare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                      <span className="text-white text-xs">Текст пуш-уведомления</span>
+                      <span className="text-white text-xs">{tr(lang, 'Текст пуш-уведомления', 'Push notification text')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -623,7 +632,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-emerald-500/30 bg-emerald-950/10 hover:border-emerald-500/50 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span className="text-emerald-300 font-medium text-xs">Выделение 2FA кода (🔑 Код: 1234)</span>
+                      <span className="text-emerald-300 font-medium text-xs">{tr(lang, 'Выделение 2FA кода (🔑 Код: 1234)', '2FA code highlight (🔑 Code: 1234)')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -636,7 +645,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <Image className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                      <span className="text-white text-xs">Прикреплять картинку / фото из Push</span>
+                      <span className="text-white text-xs">{tr(lang, 'Прикреплять картинку / фото из Push', 'Attach image / photo from Push')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -655,11 +664,11 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
             <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
                 <span className="font-bold text-white text-xs">
-                  Шаблон ({activeTab === 'sms' ? 'SMS' : 'Push'})
+                  {tr(lang, 'Шаблон', 'Template')} ({activeTab === 'sms' ? 'SMS' : 'Push'})
                 </span>
                 {lastInsertedTag && (
                   <span className="text-emerald-400 text-[10px] flex items-center gap-1 font-mono">
-                    <Check className="w-3 h-3" /> Вставлен {lastInsertedTag}
+                    <Check className="w-3 h-3" /> {tr(lang, 'Вставлен', 'Inserted')} {lastInsertedTag}
                   </span>
                 )}
               </div>
@@ -678,9 +687,9 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
 
               {/* Tag Buttons Grid - Compact */}
               <div className="space-y-1.5 pt-1">
-                <span className="text-[10px] text-slate-400 font-medium">Вставка тега в позицию курсора:</span>
+                <span className="text-[10px] text-slate-400 font-medium">{tr(lang, 'Вставка тега в позицию курсора:', 'Insert tag at cursor:')}</span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {TEMPLATE_TAGS.map((tagItem) => {
+                  {templateTags.map((tagItem) => {
                     const Icon = tagItem.icon;
                     return (
                       <button
@@ -702,7 +711,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                 {/* HTML formatting helpers */}
                 <div className="pt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
                   <span className="text-slate-500 mr-1">HTML:</span>
-                  {HTML_BUTTONS.map((htmlItem) => {
+                  {htmlButtons.map((htmlItem) => {
                     return (
                       <button
                         key={htmlItem.label}
@@ -726,7 +735,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
               <div className="flex items-center gap-1.5">
                 <Radio className="w-3.5 h-3.5 text-sky-400" />
                 <h3 className="font-bold text-white text-xs">
-                  Операторы связи и время (вместо Сим 1/2)
+                  {tr(lang, 'Операторы связи и время (вместо Сим 1/2)', 'Operator and time (instead of SIM 1/2)')}
                 </h3>
               </div>
             </div>
@@ -751,7 +760,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
             {/* Operator and Time switches - Compact */}
             <div className="grid grid-cols-2 gap-2 pt-1">
               <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer text-xs">
-                <span className="text-slate-300 text-[11px]">📶 Оператор</span>
+                <span className="text-slate-300 text-[11px]">📶 {tr(lang, 'Оператор', 'Carrier')}</span>
                 <input
                   type="checkbox"
                   checked={showOperator}
@@ -761,7 +770,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
               </label>
 
               <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer text-xs">
-                <span className="text-slate-300 text-[11px]">⏰ Время</span>
+                <span className="text-slate-300 text-[11px]">⏰ {tr(lang, 'Время', 'Time')}</span>
                 <input
                   type="checkbox"
                   checked={showTimestamp}
@@ -780,7 +789,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
               <div className="flex items-center gap-1.5">
                 <Smartphone className="w-3.5 h-3.5 text-sky-400" />
                 <h3 className="font-bold text-white text-xs">
-                  Предпросмотр в Telegram
+                  {tr(lang, 'Предпросмотр в Telegram', 'Preview in Telegram')}
                 </h3>
               </div>
 
@@ -829,7 +838,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                 className="text-sky-400 hover:text-sky-300 flex items-center gap-1 transition-colors cursor-pointer"
               >
                 {copiedPreview ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                <span>{copiedPreview ? 'Скопировано' : 'Скопировать текст'}</span>
+                <span>{copiedPreview ? tr(lang, 'Скопировано', 'Copied') : tr(lang, 'Скопировать текст', 'Copy text')}</span>
               </button>
               <span className="text-[10px] text-slate-500 font-mono">HTML</span>
             </div>
@@ -840,7 +849,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
               className="w-full py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-sm shadow-sky-600/20"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>Сохранить настройки</span>
+              <span>{tr(lang, 'Сохранить настройки', 'Save Settings')}</span>
             </button>
           </div>
         </div>

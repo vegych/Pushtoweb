@@ -1,5 +1,6 @@
 import React from 'react';
 import { Copy, Check, ShieldCheck, Clock, Smartphone, Radio } from 'lucide-react';
+import { Language, tr, LOCALE_CODES } from '../utils/i18n';
 
 interface TelegramMessageBubbleProps {
   appDisplayName: string;
@@ -10,6 +11,7 @@ interface TelegramMessageBubbleProps {
   operator?: string;
   timestamp?: number;
   silent?: boolean;
+  lang?: Language;
 }
 
 export const TelegramMessageBubble: React.FC<TelegramMessageBubbleProps> = ({
@@ -21,6 +23,7 @@ export const TelegramMessageBubble: React.FC<TelegramMessageBubbleProps> = ({
   operator,
   timestamp = Date.now(),
   silent = false,
+  lang = 'ru',
 }) => {
   const [copied, setCopied] = React.useState(false);
 
@@ -32,7 +35,7 @@ export const TelegramMessageBubble: React.FC<TelegramMessageBubbleProps> = ({
     }
   };
 
-  const timeString = new Date(timestamp).toLocaleTimeString('ru-RU', {
+  const timeString = new Date(timestamp).toLocaleTimeString(LOCALE_CODES[lang], {
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -54,7 +57,7 @@ export const TelegramMessageBubble: React.FC<TelegramMessageBubbleProps> = ({
             )}
           </div>
           {silent && (
-            <span className="text-[10px] text-slate-400 shrink-0">🔕 Без звука</span>
+            <span className="text-[10px] text-slate-400 shrink-0">🔕 {tr(lang, 'Без звука', 'Silent')}</span>
           )}
         </div>
 
@@ -67,7 +70,7 @@ export const TelegramMessageBubble: React.FC<TelegramMessageBubbleProps> = ({
 
         {/* Message body */}
         <div className="mt-1.5 text-slate-200 whitespace-pre-wrap break-words leading-relaxed text-[13px]">
-          {text || 'Текст сообщения отсутствует'}
+          {text || tr(lang, 'Текст сообщения отсутствует', 'Message text is missing')}
         </div>
 
         {/* OTP Code Highlight Box */}
@@ -76,7 +79,7 @@ export const TelegramMessageBubble: React.FC<TelegramMessageBubbleProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <div>
-                <div className="text-[11px] text-slate-400 font-medium">Код подтверждения:</div>
+                <div className="text-[11px] text-slate-400 font-medium">{tr(lang, 'Код подтверждения:', 'Verification code:')}</div>
                 <div className="font-mono text-base font-bold text-sky-300 tracking-wider">
                   {otpCode}
                 </div>
@@ -86,17 +89,17 @@ export const TelegramMessageBubble: React.FC<TelegramMessageBubbleProps> = ({
               onClick={handleCopyCode}
               type="button"
               className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md bg-sky-600 hover:bg-sky-500 text-white transition-colors cursor-pointer shrink-0"
-              title="Скопировать код"
+              title={tr(lang, 'Скопировать код', 'Copy code')}
             >
               {copied ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-white" />
-                  <span>Скопировано</span>
+                  <span>{tr(lang, 'Скопировано', 'Copied')}</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  <span>Копировать</span>
+                  <span>{tr(lang, 'Копировать', 'Copy')}</span>
                 </>
               )}
             </button>

@@ -793,6 +793,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                 otpCode="8291"
                 operator={settings.showOperator ? settings.sim1OperatorName || tr(lang, 'МТС', 'Carrier') : undefined}
                 timestamp={Date.now()}
+                lang={lang}
               />
             </div>
 
