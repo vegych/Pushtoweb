@@ -1,133 +1,54 @@
-# 🚀 PushToWeb — SMS & Push to Telegram Gateway
+# PushToWeb
 
-<p align="center">
-  <b>Autonomous self-hosted gateway and control panel for reliable real-time forwarding of SMS and mobile push notifications to Telegram.</b><br/>
-  <i>Автономный шлюз и центр управления для надежной пересылки SMS и push-уведомлений приложений в Telegram в реальном времени.</i>
-</p>
+PushToWeb forwards SMS messages and app notifications from an Android phone to Telegram. You can also send a copy by email over SMTP, filter out marketing messages, and pull verification codes out of the message text.
 
-<p align="center">
-  <img src="https://img.shields.io/badge/version-v1.4.6-0284c7.svg?style=flat-square" alt="Version" />
-  <img src="https://img.shields.io/badge/platform-Android%208.0--15%20%7C%20Web%20%7C%20Docker-10b981.svg?style=flat-square" alt="Platform" />
-  <img src="https://img.shields.io/badge/telegram-Bot%20API%207.0+-0ea5e9.svg?style=flat-square" alt="Telegram Bot API" />
-  <img src="https://img.shields.io/badge/privacy-100%25%20Zero--Telemetry-8b5cf6.svg?style=flat-square" alt="Privacy" />
-  <img src="https://img.shields.io/badge/license-MIT-f59e0b.svg?style=flat-square" alt="License" />
-</p>
+There are two parts. The Android app reads incoming SMS and notifications and can send them on its own. The Node.js server serves the same web panel in a browser and accepts webhook posts from other automation apps.
 
-<p align="center">
-  <a href="#-english-documentation"><b>🇬🇧 English Documentation</b></a> • 
-  <a href="#-документация-на-русском"><b>🇷🇺 Документация на русском</b></a>
-</p>
+## Requirements
 
----
+- Android 8.0 or newer
+- Node.js 20.19+ and npm, only if you want to run the server yourself
+- A Telegram bot token from [@BotFather](https://t.me/BotFather) and a chat, group, or channel ID
 
-<a name="-english-documentation"></a>
-## 🇬🇧 English Documentation
+## What it does
 
-### 📖 About the Project
+- Forwards SMS and app notifications to Telegram. SMS and push forwarding can be switched on and off separately.
+- Sends to Telegram, email over SMTP, or both. If both channels are off, nothing is delivered.
+- Filters apps with a whitelist or blacklist. Messages can also be filtered by keywords, regular expressions, sender, and SIM slot. The "2FA / OTP only" mode forwards messages that contain a verification code. Ongoing notifications such as music, downloads, and foreground services are ignored by default.
+- Extracts 4–8 digit codes and wraps them in `<code>` tags so they can be copied with one tap.
+- Masks 16-digit bank card numbers when that option is enabled.
+- Shows the carrier name and time in the message. Message templates can be changed in the Message Templates tab.
+- Keeps a log of forwarded, blocked, and failed messages. You can search it and retry delivery to Telegram or SMTP separately.
+- Supports an HTTP or SOCKS5 proxy for Telegram Bot API requests.
+- Has a backup export and import in JSON. Secrets are only included if you tick the box.
+- The interface is available in Russian, English, Spanish, German, French, Portuguese (Brazil), Turkish, and Simplified Chinese.
+- The bot profile card sets the bot's avatar, description, and name from your Telegram username (`@name` becomes `namepush`). This runs only when you press the button.
 
-**PushToWeb** is a modern, open-source, self-hosted forwarding gateway and control panel designed to securely capture incoming SMS messages and mobile application push notifications (including banking alerts, messengers, 2FA/OTP authentication codes) from your Android smartphone and deliver them directly into your personal Telegram bot, private group, or channel in real time.
+## Settings that matter
 
-Built inspired by the best self-hosted web control panels (such as 3x-ui / 3x-manager), PushToWeb focuses on maximum autonomy, high delivery reliability, sleek responsive dark/light interface, zero telemetry, and zero third-party dependencies.
+You need the bot token and the chat ID before Telegram delivery can work. Open the bot in Telegram and press START first, otherwise Telegram returns `Bad Request: chat not found`.
 
----
+To forward notifications from other apps, grant notification access and allow PushToWeb to run in the background. On Xiaomi, Samsung, and other phones with aggressive battery management, also disable battery optimization for the app.
 
-### ✨ Key Features
+If you expose the web panel to a network you do not fully trust, set `PANEL_PASSWORD`. Requests to `/api/forward` are checked against the gateway API key.
 
-1. **Real-Time SMS & Push Forwarding**
-   - Independent switches for SMS forwarding and Application Push notifications.
-   - Low latency delivery directly via Telegram Bot API with retry mechanism.
-   - One-click connection test button to verify delivery instantaneously.
+## Quick start
 
-2. **Smart 2FA / OTP Code Extraction**
-   - Built-in heuristics for extracting 4-8 digit verification codes from banks and services.
-   - Formats one-time codes into Telegram mono-spaced `<code>123456</code>` format for 1-tap instant copying on phone or desktop.
+1. Create a bot with [@BotFather](https://t.me/BotFather), copy the token, open the bot in Telegram, and press START.
+2. Find your Chat ID. You can ask [@userinfobot](https://t.me/userinfobot), or add the bot to a group or channel and use the ID of that chat.
+3. Open the Telegram & Gateway tab, paste the bot token and Chat ID, and save. The default API endpoint is `https://api.telegram.org`. Send a test message to confirm delivery.
+4. Install the Android app, grant SMS and notification permissions, and disable battery optimization.
+5. In App Filters, choose the apps whose notifications should be forwarded. Then send another test from the dashboard or the relevant app.
+6. Optionally, open the SMTP / Email tab, fill in the server details and recipient, enable the channel, and send a test email.
 
-3. **Application Filtering & Anti-Spam**
-   - Pre-configured profiles for major banking and financial services.
-   - Granular Whitelist and Blacklist routing modes.
-   - Keyword filtering (inclusion / exclusion) and Regex matching.
-   - **"2FA / OTP Only" global filter mode** to automatically suppress marketing spam while delivering critical verification codes.
-   - **Automatic background notification suppression (`isOngoing=true`)**: filters persistent music player status, downloads, and system foreground tasks by default.
+## Webhook API
 
-4. **Automated Telegram Bot Profile Setup**
-   - One-click setup of official bot profile photo (avatar) and default descriptions:
-     - **Profile Avatar**: Pre-bundled high-resolution square application icon.
-     - **Welcome Description**: Shown when a user opens the bot dialog prior to pressing `/start`.
-     - **About / Short Description**: Displayed in the bot's profile card and link previews.
+You can post messages to the server from MacroDroid, Tasker, or a script.
 
-5. **Dual SIM & Carrier Name Detection**
-   - Identifies active SIM slot (SIM 1 / SIM 2) and formats carrier tags (e.g., MTS, Beeline, MegaFon, t2) in Telegram notifications.
-   - Selective SIM slot filtering.
+**Endpoint:** `POST /api/forward?key=<gatewayApiKey>`
 
-6. **Android Native Service & Background Persistence**
-   - Background foreground service with persistent status bar notification (`🟢 Active: SMS [ON] · Push [ON]`).
-   - Battery optimization exemption guide and native Android bridge integration.
-   - Ready-to-build Native Android Kotlin project export (Gradle, NotificationListenerService, SmsBroadcastReceiver).
-
-7. **Security & Zero Telemetry**
-   - 100% zero analytics, telemetry, or external tracking.
-   - Masking of sensitive 16-digit bank card numbers (e.g. `4276 **** **** 9012`).
-   - All bot tokens, chat IDs, and rules remain stored locally in your browser and on your private server.
-
----
-
-### 🏗️ Architecture
-
-```text
-┌────────────────────────────────────────────────────────┐
-│                   Android Device                       │
-│  • Incoming SMS (BroadcastReceiver)                    │
-│  • App & Bank Notifications (NotificationListener)     │
-│  • Foreground Service with Status Bar Icon             │
-└───────────────────────────┬────────────────────────────┘
-                            │ HTTP POST (Secured with Gateway API Key)
-                            ▼
-┌────────────────────────────────────────────────────────┐
-│             PushToWeb Gateway / Server                 │
-│  • Gateway API Key Authentication                      │
-│  • Background & Ongoing Notification Filtering         │
-│  • Duplicate Suppression (configurable window)         │
-│  • Regex, Keywords & Whitelist/Blacklist Engine        │
-│  • Smart 2FA / OTP Code Detection                      │
-│  • Telegram HTML Template Renderer                     │
-└───────────────────────────┬────────────────────────────┘
-                            │ HTTPS (Telegram Bot API 7.0+)
-                            ▼
-┌────────────────────────────────────────────────────────┐
-│               Telegram Chat / Channel                  │
-│  📩 Instant formatted alert with 1-tap copy OTP code!  │
-└────────────────────────────────────────────────────────┘
-```
-
----
-
-### ⚡ Quick Start
-
-#### 1. Configure Telegram Bot
-1. Open [@BotFather](https://t.me/BotFather) in Telegram and send `/newbot` to create a new bot.
-2. Copy the generated **HTTP API Bot Token**.
-3. Open your new bot in Telegram and click **START** (`/start`) — *this is required by Telegram for bots to message users*.
-4. Retrieve your **Chat ID** (e.g., using [@userinfobot](https://t.me/userinfobot) or your channel ID).
-5. In the PushToWeb panel under **«Telegram & Gateway»**:
-   - Paste your **Bot Token** and click **Verify Token**.
-   - Paste your **Chat ID** or click **Auto-detect Chat ID**.
-   - Click **Apply Bot Profile & Avatar** to automatically set up the bot's avatar and descriptions in Telegram.
-   - Click **Send Test Message** to confirm delivery.
-
-#### 2. Connect Your Android Device
-Choose one of 3 simple methods:
-- **Method A: Native Android APK Project** — Download the Kotlin source archive in the panel, build with Android Studio, or install the compiled APK.
-- **Method B: MacroDroid / Tasker** — Download the one-click template file in the panel and import it into MacroDroid or Tasker.
-- **Method C: Direct Webhook** — Send standard HTTP POST requests to the gateway endpoint.
-
----
-
-### 📡 Webhook API Specification
-
-**Endpoint:** `POST /api/forward?key=<gatewayApiKey>`  
 **Headers:** `Content-Type: application/json`
 
-#### Request Payload:
 ```json
 {
   "type": "sms",
@@ -142,7 +63,8 @@ Choose one of 3 simple methods:
 }
 ```
 
-#### Successful Response:
+A successful request returns the Telegram message ID and the log record ID:
+
 ```json
 {
   "success": true,
@@ -152,99 +74,139 @@ Choose one of 3 simple methods:
 }
 ```
 
----
+## Run the server locally
 
-### 💻 Installation & Self-Hosting
-
-#### Using Node.js:
 ```bash
-# Clone repository
-git clone https://github.com/vegych/PushToWeb.git
-cd PushToWeb
-
-# Install dependencies
+git clone https://github.com/vegych/Pushtoweb.git
+cd Pushtoweb
 npm install
-
-# Start development server
 npm run dev
-
-# Production build and run
-npm run build
-npm start
 ```
-The server will start at `http://localhost:3000`.
 
+The server starts at `http://localhost:3000`. For a production build, run `npm run build` and then `npm start`. The available environment variables are listed in `.env.example`: `HOST`, `PORT`, `NODE_ENV`, and `PANEL_PASSWORD`.
+
+## Build the Android app
+
+The Android project lives in `android/`. Open it in Android Studio, or run the Gradle wrapper with JDK 17:
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+Release signing is configured through environment variables or Gradle properties (`PUSHTOWEB_KEYSTORE`, `PUSHTOWEB_KEYSTORE_PASSWORD`, `PUSHTOWEB_KEY_ALIAS`, `PUSHTOWEB_KEY_PASSWORD`). The keystore itself is not part of the repository. GitHub Actions builds a signed APK on tags and publishes it to Releases when the signing secrets are set.
+
+## Privacy
+
+PushToWeb sends no analytics or telemetry. Bot tokens, chat IDs, filter rules, and logs stay on your device or on the server you run. Backups can contain the bot token, chat ID, and gateway API key; keep those files private.
+
+## License
+
+MIT
 ---
 
-<a name="-документация-на-русском"></a>
-## 🇷🇺 Документация на русском
+# PushToWeb — документация на русском
 
-### 📖 О проекте
+PushToWeb пересылает входящие SMS и уведомления приложений Android в Telegram. Копию сообщения можно отправлять на email через SMTP, рекламные уведомления отсекать фильтрами, а коды подтверждения вытаскивать из текста.
 
-**PushToWeb** — современный открытый инструмент для пересылки входящих SMS-сообщений и системных уведомлений мобильных приложений (банковских пушей, мессенджеров, сервисов двухфакторной аутентификации) в личный Telegram бот, группу или канал в реальном времени.
+Проект состоит из двух частей. Android-приложение читает входящие SMS и уведомления и может отправлять их само. Сервер на Node.js отдаёт ту же веб-панель в браузере и принимает вебхуки от MacroDroid, Tasker и других автоматизаций.
 
-Проект создан по образу лучших self-hosted панелей управления (в стиле 3x-ui / 3x-manager) с упором на максимальную автономность, отзывчивый интерфейс, безопасность и нулевую телеметрию.
+## Что нужно
 
----
+- Android 8.0 или новее
+- Node.js 20.19+ и npm, если запускаете сервер сами
+- Токен бота от [@BotFather](https://t.me/BotFather) и ID чата, группы или канала
 
-### 📸 Возможности системы
+## Что умеет
 
-1. **Главный дашборд (Dashboard & Telemetry)**
-   - Мониторинг сервиса в реальном времени, 99.8% успешности доставки.
-   - Раздельное управление SMS и Push-уведомлениями.
-   - Быстрый тест связи с Telegram ботом в один клик.
+- Пересылает SMS и уведомления приложений в Telegram. Пересылку SMS и push можно включать отдельно.
+- Отправляет в Telegram, на email через SMTP или в оба канала сразу. Если оба канала выключены, сообщения никуда не уходят.
+- Фильтрует приложения по белому или чёрному списку. Есть фильтры по ключевым словам, регулярным выражениям, отправителю и слоту SIM. Режим «Только 2FA / OTP» пропускает сообщения с кодом подтверждения. Постоянные уведомления (музыка, загрузки, foreground-сервисы) по умолчанию игнорируются.
+- Находит коды из 4–8 цифр и оборачивает их в тег `<code>`, чтобы код можно было скопировать одним нажатием.
+- Маскирует 16-значные номера банковских карт, если включить эту опцию.
+- Показывает в сообщении оператора связи и время. Шаблоны сообщений меняются во вкладке «Шаблоны сообщений».
+- Ведёт журнал пересланных, заблокированных и ошибочных сообщений. В нём есть поиск и отдельная повторная отправка в Telegram и SMTP.
+- Поддерживает HTTP- и SOCKS5-прокси для запросов к Telegram Bot API.
+- Сохраняет и восстанавливает настройки в JSON. Секреты попадают в файл только при включённом флажке.
+- Интерфейс переведён на русский, английский, испанский, немецкий, французский, португальский (Бразилия), турецкий и упрощённый китайский.
+- Карточка профиля бота ставит аватарку, описание и имя из вашего Telegram-username (`@name` превращается в `namepush`). Это происходит только по нажатию кнопки.
 
-2. **Фильтрация приложений и антиспам (App Rules & Banking)**
-   - Предустановленные профили банков (СберБанк, Т-Банк, ВТБ, Альфа-Банк, Райффайзен, Госуслуги).
-   - Черные и белые списки ключевых слов и регулярных выражений.
-   - Режим «Только 2FA/OTP коды» для отсечения рекламного спама.
-   - Автоматическая фильтрация фоновых/постоянных уведомлений Android (`isOngoing=true`) по умолчанию.
+## Что важно знать
 
-3. **Автоматическая настройка бота Telegram**
-   - Установка фирменной аватарки бота и стандартных описаний (экран приветствия и карточка профиля) в один клик.
+Для доставки в Telegram нужны токен бота и Chat ID. Сначала откройте бота в Telegram и нажмите START, иначе Telegram вернёт `Bad Request: chat not found`.
 
-4. **Конструктор шаблонов оформления**
-   - Выбор готовых стилей: «Классика», «Компактный», «Только код», «Подробный».
-   - Умное распознавание OTP-кодов с форматированием в `<code>123456</code>` для мгновенного копирования в Telegram.
-   - Поддержка Dual SIM с отображением оператора связи (МТС, билайн, МегаФон, t2).
+Чтобы пересылать уведомления других приложений, выдайте доступ к уведомлениям и разрешите PushToWeb работать в фоне. На Xiaomi, Samsung и других телефонах с жёстким управлением батареей отключите для приложения оптимизацию батареи.
 
-5. **Android агент и строка состояния (Foreground Service)**
-   - Постоянное системное уведомление в шторке (`🟢 Активен: SMS [ВКЛ] · Push [ВКЛ]`).
-   - Работа 24/7 без выгрузки системой благодаря исключению из оптимизации батареи.
-   - Защищенный локальный Webhook с проверкой API-ключа.
+Если панель доступна из недоверенной сети, задайте `PANEL_PASSWORD`. Запросы к `/api/forward` проверяются по API-ключу шлюза.
 
-6. **Журнал событий и аудит (Live Audit Log)**
-   - Полная история входящих сообщений со статусами доставки и причинами блокировок.
-   - Поиск по отправителю, тексту и дате.
+## Быстрый старт
 
----
+1. Создайте бота через [@BotFather](https://t.me/BotFather), скопируйте токен, откройте бота в Telegram и нажмите START.
+2. Узнайте Chat ID. Можно написать [@userinfobot](https://t.me/userinfobot) или добавить бота в группу либо канал и взять ID этого чата.
+3. Откройте вкладку «Телеграм и шлюз», вставьте токен и Chat ID и сохраните. Адрес API по умолчанию: `https://api.telegram.org`. Отправьте тестовое сообщение.
+4. Установите APK, выдайте разрешения на SMS и уведомления, отключите оптимизацию батареи.
+5. Во вкладке «Фильтр приложений» выберите приложения, уведомления которых нужно пересылать. После этого отправьте ещё один тест из приложения или из нужного мессенджера.
+6. При желании откройте вкладку «SMTP / Email», заполните сервер, получателя, включите канал и отправьте тестовое письмо.
 
-### ⚡ Быстрый старт
+## Webhook API
 
-#### 1. Настройка Telegram бота
-1. Откройте [@BotFather](https://t.me/BotFather) в Telegram и создайте нового бота командой `/newbot`.
-2. Скопируйте полученный **Bot Token**.
-3. Обязательно откройте вашего нового бота и нажмите кнопку **СТАРТ** (`/start`).
-4. Узнайте ваш **Chat ID** (например, через бота [@userinfobot](https://t.me/userinfobot) или добавьте бота в нужную группу/канал).
-5. В панели управления перейдите во вкладку **«Телеграм и шлюз»** и сохраните настройки.
+Сообщения на сервер можно отправлять из MacroDroid, Tasker или скрипта.
 
-#### 2. Подключение Android устройства
-Доступно 3 удобных способа на выбор:
-- **Способ А: Нативный Android APK проект** — скачайте исходники в панели управления, соберите в Android Studio или установите готовый APK.
-- **Способ Б: MacroDroid / Tasker** — скачайте готовый файл шаблона макроса в один клик и импортируйте на телефон.
-- **Способ В: Прямой Webhook** — отправляйте HTTP POST запросы на URL шлюза.
+**Адрес:** `POST /api/forward?key=<gatewayApiKey>`
 
----
+**Заголовок:** `Content-Type: application/json`
 
-### 🔒 Безопасность и конфиденциальность
+```json
+{
+  "type": "sms",
+  "sender": "900",
+  "text": "Карта *4276: Покупка 1 250 RUB в SUPERMARKET. Баланс: 14 200 RUB. Код: 7491",
+  "appName": "СберБанк",
+  "packageName": "ru.sberbankmobile",
+  "title": "Подтверждение платежа",
+  "simSlot": 1,
+  "operator": "МТС",
+  "isOngoing": false
+}
+```
 
-- **Zero Telemetry**: сервис не собирает никакой аналитики, метрик и пользовательских данных.
-- **Локальное хранение**: все токены и правила хранятся локально в браузере и на вашем сервере.
-- **API-Key авторизация**: шлюз отклоняет любые неавторизованные запросы.
-- **Маскирование банковских данных**: скрытие номеров карт в сообщениях (`4276 **** **** 9012`).
+При успешной отправке возвращаются ID сообщения в Telegram и ID записи в журнале:
 
----
+```json
+{
+  "success": true,
+  "forwarded": true,
+  "telegramMessageId": 1428,
+  "logId": "log_1728562300000_a1b2c"
+}
+```
 
-### 📄 Лицензия
+## Локальный запуск сервера
 
-Распространяется под лицензией **MIT**. Полная свобода для личного и коммерческого использования.
+```bash
+git clone https://github.com/vegych/Pushtoweb.git
+cd Pushtoweb
+npm install
+npm run dev
+```
+
+Сервер поднимется на `http://localhost:3000`. Для production-сборки выполните `npm run build`, затем `npm start`. Переменные окружения перечислены в `.env.example`: `HOST`, `PORT`, `NODE_ENV` и `PANEL_PASSWORD`.
+
+## Сборка Android-приложения
+
+Android-проект лежит в папке `android/`. Его можно открыть в Android Studio или собрать через Gradle с JDK 17:
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+Подпись релиза настраивается через переменные окружения или свойства Gradle (`PUSHTOWEB_KEYSTORE`, `PUSHTOWEB_KEYSTORE_PASSWORD`, `PUSHTOWEB_KEY_ALIAS`, `PUSHTOWEB_KEY_PASSWORD`). Хранилище ключей в репозиторий не входит. GitHub Actions собирает подписанный APK по тегам и публикует его в Releases, если секреты подписи заданы.
+
+## Приватность
+
+PushToWeb не отправляет аналитику и телеметрию. Токены ботов, Chat ID, правила фильтрации и журналы остаются на устройстве или на вашем сервере. В резервной копии могут оказаться токен бота, Chat ID и API-ключ, поэтому не делитесь такими файлами.
+
+## Лицензия
+
+MIT

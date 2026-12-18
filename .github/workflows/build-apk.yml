@@ -182,15 +182,12 @@ jobs:
             build_output/PushToWeb-${{ env.APP_VERSION }}.apk
             build_output/PushToWeb-${{ env.APP_VERSION }}.apk.sha256
           body: |
-            ## 🚀 Релиз PushToWeb v${{ env.APP_VERSION }}
+            PushToWeb ${{ env.APP_VERSION }}
 
-            Автономный шлюз и центр управления пересылкой SMS и push-уведомлений приложений в Telegram.
+            APK: `PushToWeb-${{ env.APP_VERSION }}.apk`
+            SHA-256: `PushToWeb-${{ env.APP_VERSION }}.apk.sha256`
 
-            ### 📦 Загрузка
-            - **Android APK**: `PushToWeb-${{ env.APP_VERSION }}.apk`
-            - **Контрольная сумма**: см. `PushToWeb-${{ env.APP_VERSION }}.apk.sha256`
-
-            ### 📋 Изменения
+            Изменения:
             ${{ steps.extract_changelog.outputs.extracted_notes }}
           generate_release_notes: false
           draft: false

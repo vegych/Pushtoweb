@@ -1,7 +1,7 @@
 {
-  "name": "PushToWeb – SMS & Push Forwarder",
+  "name": "PushToWeb – SMS и уведомления Android в Telegram",
   "short_name": "PushToWeb",
-  "description": "PushToWeb: автономный шлюз для пересылки входящих SMS и системных push-уведомлений Android в Telegram, с фильтрацией спама и 2FA-кодов.",
+  "description": "Пересылает входящие SMS и уведомления Android в Telegram. Есть фильтры приложений, извлечение кодов 2FA и копия на email.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#020617",
