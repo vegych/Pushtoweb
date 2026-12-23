@@ -564,7 +564,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
                   <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer">
                     <div className="flex items-center gap-2">
                       <Layers className="w-3.5 h-3.5 text-violet-400 shrink-0" />
-                      <span className="text-white text-xs">{tr(lang, 'Подвал (📶 Оператор · ⏰ Время)', 'Footer (📶 Carrier · ⏰ Time)')}</span>
+                      <span className="text-white text-xs">{tr(lang, 'Подвал (📶 Оператор · ⏰ Дата и время)', 'Footer (📶 Carrier · ⏰ Date & time)')}</span>
                     </div>
                     <input
                       type="checkbox"
@@ -770,7 +770,7 @@ export const TemplateEditorTab: React.FC<TemplateEditorTabProps> = ({
               </label>
 
               <label className="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer text-xs">
-                <span className="text-slate-300 text-[11px]">⏰ {tr(lang, 'Время', 'Time')}</span>
+                <span className="text-slate-300 text-[11px]">⏰ {tr(lang, 'Дата и время', 'Date & time')}</span>
                 <input
                   type="checkbox"
                   checked={showTimestamp}

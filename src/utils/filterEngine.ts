@@ -392,7 +392,7 @@ export function formatTelegramMessage(params: {
     metaParts.push(`📶 ${escapedOperator}`);
   }
   if (settings.showTimestamp) {
-    metaParts.push(`⏰ ${timeStr}`);
+    metaParts.push(`⏰ ${dateStr} ${timeStr}`);
   }
   const metaFooter = metaParts.length > 0 ? metaParts.join('  ·  ') : '';
 

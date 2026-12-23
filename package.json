@@ -2,7 +2,7 @@
   "name": "pushtoweb",
   "description": "Forwards Android SMS and app notifications to Telegram, with app filters, 2FA code extraction, and optional email forwarding.",
   "private": true,
-  "version": "1.5.1",
+  "version": "1.5.2",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"

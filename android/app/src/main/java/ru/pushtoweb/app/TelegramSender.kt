@@ -105,7 +105,8 @@ object TelegramSender {
         matchedRuleId: String? = null,
         silent: Boolean = false,
         deliveryMode: String = "auto",
-        existingLogId: String? = null
+        existingLogId: String? = null,
+        timestamp: Long = System.currentTimeMillis()
     ): String {
         val payload = IncomingPayload(
             type = type,
@@ -114,10 +115,11 @@ object TelegramSender {
             sender = sender,
             title = title,
             text = text,
+            timestamp = timestamp,
             simSlot = simSlot,
             operator = operator
         )
-        val logId = existingLogId ?: "log_${System.currentTimeMillis()}_${(1000..9999).random()}"
+        val logId = existingLogId ?: "log_${timestamp}_${(1000..9999).random()}"
         val displayName = appName.ifBlank { if (type == "sms") "SMS" else "Уведомление" }
         if (existingLogId != null) {
             LogStore.resetForResend(context, existingLogId, deliveryMode)
@@ -144,7 +146,7 @@ object TelegramSender {
             put("title", title)
             put("operator", operator)
             if (simSlot != null) put("simSlot", simSlot)
-            put("timestamp", System.currentTimeMillis())
+            put("timestamp", timestamp)
             put("silent", silent)
             put("deliveryMode", deliveryMode)
         }
@@ -164,7 +166,7 @@ object TelegramSender {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context.applicationContext)
-            .enqueueUniqueWork("pushtoweb-delivery", ExistingWorkPolicy.REPLACE, request)
+            .enqueueUniqueWork("pushtoweb-delivery", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
     fun sendQueued(context: Context, item: QueueItem): SendResult {

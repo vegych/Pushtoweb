@@ -822,7 +822,7 @@ export const TelegramSettingsTab: React.FC<TelegramSettingsTabProps> = ({
                   }
                   className="rounded border-slate-700 bg-slate-800 text-sky-500 focus:ring-sky-500 w-4 h-4 cursor-pointer"
                 />
-                <span>{tr(lang, 'Показывать время', 'Show time')} (⏰ {new Date().toLocaleTimeString(LOCALE_CODES[lang])})</span>
+                <span>{tr(lang, 'Показывать дату и время', 'Show date and time')} (⏰ {new Date().toLocaleString(LOCALE_CODES[lang], { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })})</span>
               </label>
             </div>
           </div>

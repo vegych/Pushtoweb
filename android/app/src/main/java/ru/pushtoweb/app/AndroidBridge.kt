@@ -285,7 +285,8 @@ class AndroidBridge(private val activity: Activity) {
                 otpCode = log.optString("otpCode", "").ifBlank { null },
                 matchedRuleId = log.optString("matchedRuleId", "").ifBlank { null },
                 deliveryMode = if (channel == "smtp") "smtp" else "telegram",
-                existingLogId = id.ifBlank { null }
+                existingLogId = id.ifBlank { null },
+                timestamp = log.optLong("timestamp", System.currentTimeMillis())
             )
             Toast.makeText(activity, "Повторная отправка поставлена в очередь", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {

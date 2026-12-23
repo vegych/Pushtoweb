@@ -52,13 +52,16 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                     val grouped = messages.groupBy { it.originatingAddress ?: "SMS" }
                     for ((sender, smsList) in grouped) {
                         val fullText = smsList.joinToString("") { it.messageBody ?: "" }
+                        val smsTimestamp = smsList.maxOfOrNull { it.timestampMillis }?.takeIf { it > 0L }
+                            ?: System.currentTimeMillis()
                         if (fullText.isNotBlank()) {
                             SmsAssembler.onSmsReceived(
                                 context = context.applicationContext,
                                 sender = sender,
                                 text = fullText,
                                 operator = operatorName,
-                                simSlot = simSlot
+                                simSlot = simSlot,
+                                timestamp = smsTimestamp
                             )
                         }
                     }

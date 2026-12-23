@@ -133,7 +133,8 @@ class NotificationForwarderService : NotificationListenerService() {
         val simOperatorName = tm?.networkOperatorName ?: ""
 
         // Process notification and extract only new delta messages
-        val newMessages = NotificationDeduplicator.processNotification(sbn)
+        val newMessages = NotificationDeduplicator.processNotification(applicationContext, sbn)
+        val receiptTime = sbn.postTime.takeIf { it > 0L } ?: System.currentTimeMillis()
 
         for (msgText in newMessages) {
             if (RecentMessageCache.isDuplicateOfRecentSms(sender = title, title = title, text = msgText)) {
@@ -148,6 +149,7 @@ class NotificationForwarderService : NotificationListenerService() {
                 sender = title.ifEmpty { appName },
                 title = title,
                 text = msgText,
+                timestamp = receiptTime,
                 operator = simOperatorName,
                 isOngoing = sbn.isOngoing
             )
@@ -177,7 +179,8 @@ class NotificationForwarderService : NotificationListenerService() {
                 imageBitmap = imageBitmap,
                 otpCode = decision.otpCode,
                 matchedRuleId = decision.matchedRule?.optString("id"),
-                silent = decision.silent
+                silent = decision.silent,
+                timestamp = receiptTime
             )
         }
     }

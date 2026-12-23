@@ -18,6 +18,7 @@ object SmsAssembler {
         val textBuilder: StringBuilder,
         val operator: String,
         val simSlot: Int?,
+        val timestamp: Long,
         var debounceJob: Job? = null
     )
 
@@ -26,7 +27,8 @@ object SmsAssembler {
         sender: String,
         text: String,
         operator: String,
-        simSlot: Int? = null
+        simSlot: Int? = null,
+        timestamp: Long = System.currentTimeMillis()
     ) {
         val cleanSender = sender.trim().ifEmpty { "SMS" }
         synchronized(bufferMap) {
@@ -44,7 +46,8 @@ object SmsAssembler {
                     sender = cleanSender,
                     textBuilder = StringBuilder(text),
                     operator = operator,
-                    simSlot = simSlot
+                    simSlot = simSlot,
+                    timestamp = timestamp
                 )
                 bufferMap[cleanSender] = pending
                 pending.debounceJob = scope.launch {
@@ -73,6 +76,7 @@ object SmsAssembler {
             sender = pending.sender,
             title = "",
             text = fullText,
+            timestamp = pending.timestamp,
             operator = pending.operator,
             simSlot = pending.simSlot
         )
@@ -101,7 +105,8 @@ object SmsAssembler {
             simSlot = pending.simSlot,
             otpCode = decision.otpCode,
             matchedRuleId = decision.matchedRule?.optString("id"),
-            silent = decision.silent
+            silent = decision.silent,
+            timestamp = pending.timestamp
         )
     }
 }

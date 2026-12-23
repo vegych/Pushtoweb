@@ -97,7 +97,7 @@ object MessageFormatter {
 
         val metaParts = mutableListOf<String>()
         if (config.showOperator && escapedOperator.isNotBlank()) metaParts.add("📶 $escapedOperator")
-        if (config.showTimestamp) metaParts.add("⏰ $time")
+        if (config.showTimestamp) metaParts.add("⏰ $date $time")
         val metaFooter = metaParts.joinToString("  ·  ")
         val senderInfo = escapedSender
 
