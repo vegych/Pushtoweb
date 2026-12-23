@@ -55,6 +55,9 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         val smsTimestamp = smsList.maxOfOrNull { it.timestampMillis }?.takeIf { it > 0L }
                             ?: System.currentTimeMillis()
                         if (fullText.isNotBlank()) {
+                            // Record immediately so the SMS app's own push notification,
+                            // which often arrives before the debounce flush, is skipped.
+                            RecentMessageCache.recordSentSms(sender, fullText)
                             SmsAssembler.onSmsReceived(
                                 context = context.applicationContext,
                                 sender = sender,
